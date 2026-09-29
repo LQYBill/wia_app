@@ -43,7 +43,7 @@ public class TransactionServiceImpl extends ServiceImpl<TransactionMapper, Trans
     public List<Currency> getAllCurrenciesByClient(String clientId) {
         List<Currency> currencies = transactionMapper.getAllCurrenciesByClient(clientId);
         if (currencies.isEmpty()) {
-            Client client = clientService.getById(clientId);
+            Client client = clientService.buildInvoiceClient(clientId, null);
             Currency currency = currencyService.getByCode(client.getCurrency());
             currencies.add(currency);
         }

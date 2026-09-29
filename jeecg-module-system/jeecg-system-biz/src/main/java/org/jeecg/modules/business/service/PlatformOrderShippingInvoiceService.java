@@ -1046,7 +1046,8 @@ public class PlatformOrderShippingInvoiceService {
     @Transactional
     public InvoiceMetaData makeShippingInvoiceTest(int nbOfLines) throws Exception {
         // Creates invoice by factory
-        Client client = clientService.getClientBySku("TEST");
+        Client rawClient = clientService.getClientBySku("TEST");
+        Client client = clientService.buildInvoiceClient(rawClient.getId(), null);
         Map<PlatformOrder, List<PlatformOrderContent>> ordersToContent = new HashMap<>();
         List<SavRefundWithDetail> savRefunds = new ArrayList<>();
         List<ExtraFeeResult> extraFees = new ArrayList<>();
@@ -1094,7 +1095,8 @@ public class PlatformOrderShippingInvoiceService {
     @Transactional
     public InvoiceMetaData makeCompleteInvoiceTest(int nbOfLines) throws Exception {
         // Creates invoice by factory
-        Client client = clientService.getClientBySku("TEST");
+        Client rawClient = clientService.getClientBySku("TEST");
+        Client client = clientService.buildInvoiceClient(rawClient.getId(), null);
         client.setCurrency("USD");
         Map<PlatformOrder, List<PlatformOrderContent>> ordersToContent = new HashMap<>();
         List<SavRefundWithDetail> savRefunds = new ArrayList<>();

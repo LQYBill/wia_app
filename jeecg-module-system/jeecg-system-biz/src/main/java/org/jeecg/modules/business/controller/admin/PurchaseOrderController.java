@@ -722,7 +722,7 @@ public class PurchaseOrderController {
     @RequestMapping(value = "/admin/loadInventory")
     public Result<?> loadInventory(@RequestParam(name = "id") String clientId) throws UserException {
         Client client = clientService.getById(clientId);
-        ClientInfo clientInfo = new ClientInfo(client);
+        ClientInfo clientInfo = new ClientInfo(clientService.buildInvoiceClient(clientId, null));
         List<ImportedInventory> importedInventories = importedInventoryService.selectByClientId(clientId);
         Map<String, Integer> skuQuantitiesMap = importedInventories.stream()
                 .collect(Collectors.toMap(ImportedInventory::getSkuId, ImportedInventory::getQuantity));

@@ -218,7 +218,7 @@ public class PlatformOrderServiceImpl extends ServiceImpl<PlatformOrderMapper, P
     @Override
     public PurchaseConfirmation confirmPurchaseBySkuQuantity(List<SkuQuantity> skuIDQuantityMap) throws UserException {
         Client client = clientService.getCurrentClient();
-        ClientInfo clientInfo = new ClientInfo(client);
+        ClientInfo clientInfo = new ClientInfo(clientService.buildInvoiceClient(client.getId(), null));
         return new PurchaseConfirmation(clientInfo, searchPurchaseOrderDetail(skuIDQuantityMap),
                 getShippingFeesWaiverMap(skuIDQuantityMap.stream().map(SkuQuantity::getID).collect(toList())));
     }

@@ -31,6 +31,8 @@ public class BalanceServiceImpl extends ServiceImpl<BalanceMapper, Balance> impl
     @Autowired
     private ClientMapper clientMapper;
     @Autowired
+    private IClientService clientService;
+    @Autowired
     private ICurrencyService currencyService;
     @Autowired
     private IPurchaseOrderService purchaseOrderService;
@@ -47,7 +49,7 @@ public class BalanceServiceImpl extends ServiceImpl<BalanceMapper, Balance> impl
         if(client == null) {
             throw new RuntimeException("Client not found for id: " + clientId);
         }
-        String currency = client.getCurrency();
+        String currency = clientService.buildInvoiceClient(clientId, null).getCurrency();
         if(currency == null) {
             throw new RuntimeException("Client currency is not set for client id: " + clientId);
         }

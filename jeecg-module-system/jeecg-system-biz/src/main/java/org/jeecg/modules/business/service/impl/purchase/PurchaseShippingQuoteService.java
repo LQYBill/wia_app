@@ -111,7 +111,7 @@ public class PurchaseShippingQuoteService {
         quote.setMerchandiseAmount(totals.getEstimatedTotalPrice());
         quote.setDiscountAmount(totals.getReducedAmount());
         quote.setFinalAmount(totals.finalAmount().add(quote.getDomesticShippingFee()));
-        quote.setCurrency(client.getCurrency());
+        quote.setCurrency(clients.buildInvoiceClient(client.getId(), null).getCurrency());
         if (!"EUR".equals(quote.getCurrency()) && !"USD".equals(quote.getCurrency())) throw new UserException("Unsupported purchase currency");
         BigDecimal rate = "EUR".equals(quote.getCurrency()) ? BigDecimal.ONE : rates.getLatestExchangeRate("EUR", "USD");
         if (rate == null || rate.signum() <= 0) throw new UserException("Exchange rate unavailable");

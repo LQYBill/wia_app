@@ -73,7 +73,7 @@ public class PurchaseOrderServiceImpl extends ServiceImpl<PurchaseOrderMapper, P
         }
         PurchaseShippingQuote quote = JSON.parseObject(record.getSnapshotJson(), PurchaseShippingQuote.class);
         if (!quantities.equals(quote.getQuantities()) || !erpCodes.equals(quote.getErpCodes())
-                || !Objects.equals(client.getCurrency(), quote.getCurrency())
+                || !Objects.equals(clientService.buildInvoiceClient(client.getId(), invoiceEntityId).getCurrency(), quote.getCurrency())
                 || Boolean.TRUE.equals(client.getSmallPurchaseShippingFeeEnabled()) != quote.isEnabled()) {
             throw new UserException("SHIPPING_QUOTE_CHANGED: Please refresh and confirm the purchase total.");
         }
@@ -287,7 +287,7 @@ public class PurchaseOrderServiceImpl extends ServiceImpl<PurchaseOrderMapper, P
             // validates the entity exists and belongs to this client
             clientService.buildInvoiceClient(client.getId(), invoiceEntityId);
         }
-        String currencyId = currencyService.getIdByCode(client.getCurrency());
+        String currencyId = currencyService.getIdByCode(clientService.buildInvoiceClient(client.getId(), invoiceEntityId).getCurrency());
         List<OrderContentDetail> details = platformOrderService.searchPurchaseOrderDetail(skuQuantities);
         OrdersStatisticData data = OrdersStatisticData.makeData(details, null);
 
@@ -375,7 +375,7 @@ public class PurchaseOrderServiceImpl extends ServiceImpl<PurchaseOrderMapper, P
             // validates the entity exists and belongs to this client
             clientService.buildInvoiceClient(client.getId(), invoiceEntityId);
         }
-        String currencyId = currencyService.getIdByCode(client.getCurrency());
+        String currencyId = currencyService.getIdByCode(clientService.buildInvoiceClient(client.getId(), invoiceEntityId).getCurrency());
         List<OrderContentDetail> details = platformOrderService.searchPurchaseOrderDetail(skuQuantities);
         OrdersStatisticData data = OrdersStatisticData.makeData(details, null);
 
@@ -477,7 +477,7 @@ public class PurchaseOrderServiceImpl extends ServiceImpl<PurchaseOrderMapper, P
         OrdersStatisticData data = OrdersStatisticData.makeData(details, null);
 
         String purchaseID = UUID.randomUUID().toString();
-        String currencyId = currencyService.getIdByCode(client.getCurrency());
+        String currencyId = currencyService.getIdByCode(clientService.buildInvoiceClient(client.getId(), invoiceEntityId).getCurrency());
         // 1. save purchase itself
         purchaseOrderMapper.addPurchase(
                 purchaseID,
@@ -668,7 +668,8 @@ public class PurchaseOrderServiceImpl extends ServiceImpl<PurchaseOrderMapper, P
     }
     @Override
     public InvoiceMetaData makeInvoiceTest(int nbOfLines) throws Exception {
-        Client client = clientService.getClientBySku("test");
+        Client rawClient = clientService.getClientBySku("test");
+        Client client = clientService.buildInvoiceClient(rawClient.getId(), null);
         client.setCurrency("USD");
         List<PurchaseInvoiceEntry> purchaseOrderSkuList = new ArrayList<>();
         // -5 because we have at least 5 lines of promotions
