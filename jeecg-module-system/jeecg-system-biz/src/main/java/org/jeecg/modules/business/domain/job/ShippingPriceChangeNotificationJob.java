@@ -45,7 +45,8 @@ public class ShippingPriceChangeNotificationJob implements Job {
                 .filter(c -> "1".equals(c.getActive())).collect(Collectors.toList()) : clientService.getClientsByCodes(new ArrayList<>(p.clientThresholds.keySet()));
         if (clients.isEmpty()) return;
         Date start = Date.from(LocalDate.now().minusMonths(6).atStartOfDay(ZoneId.systemDefault()).toInstant());
-        for (Client client : clients) {
+        for (Client rawClient : clients) {
+            Client client = clientService.buildInvoiceClient(rawClient.getId(), null);
             List<ShippingPriceChangeSales> sales = mapper.findSales(client.getId(), start);
             Map<String, BigDecimal> weights = weights(sales, p.effectiveDate);
             BigDecimal threshold = p.clientThresholds.getOrDefault(client.getInternalCode(), DEFAULT_THRESHOLD);

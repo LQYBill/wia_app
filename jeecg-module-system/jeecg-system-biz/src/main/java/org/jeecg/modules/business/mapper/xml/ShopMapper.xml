@@ -58,11 +58,16 @@
         SELECT s.erp_code as shop_code,
                c.internal_code as client_code,
                CONCAT(c.first_name, ' ' , c.surname) as client_name,
-               c.currency as currency,
+               ie.currency as currency,
                s.default_sku_zh_name
         FROM shop s
         JOIN client c
             ON s.owner_id = c.id
+        LEFT JOIN invoice_entity ie ON ie.id = (
+            SELECT chosen.id FROM invoice_entity chosen
+            WHERE chosen.client_id = c.id
+            ORDER BY chosen.is_default DESC, chosen.create_time DESC, chosen.id DESC LIMIT 1
+        )
         WHERE s.active = '1'
           AND c.active = '1'
         ORDER BY c.internal_code, s.erp_code

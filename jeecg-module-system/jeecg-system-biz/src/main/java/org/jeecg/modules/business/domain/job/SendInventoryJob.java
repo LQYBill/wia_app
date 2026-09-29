@@ -94,7 +94,8 @@ public class SendInventoryJob implements Job {
         }
         log.info("{} clients to receive inventory", clients.size());
 
-        for (Client client : clients) {
+        for (Client rawClient : clients) {
+            Client client = clientService.buildInvoiceClient(rawClient.getId(), null);
             String clientCode = client.getInternalCode();
             log.info("Current client {}", clientCode);
             String email = client.getEmail();
@@ -150,7 +151,7 @@ public class SendInventoryJob implements Job {
         }
 
         String internalCode = client.getInternalCode();
-        String invoiceEntity = client.getInvoiceEntity();
+        String invoiceEntity = clientService.buildInvoiceClient(client.getId(), null).getInvoiceEntity();
         Path target = Paths.get(INVENTORY_DIR, internalCode + "_(" + invoiceEntity + ")_" + date + "_Inventaire_SKU.xlsx");
         int i = 2;
         while (Files.exists(target)) {
