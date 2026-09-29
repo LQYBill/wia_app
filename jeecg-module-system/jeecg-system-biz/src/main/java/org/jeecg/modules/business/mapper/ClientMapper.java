@@ -6,7 +6,6 @@ import org.jeecg.modules.business.entity.Client;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * @Description: 客户
@@ -17,8 +16,6 @@ import java.util.Map;
 @Repository
 public interface ClientMapper extends BaseMapper<Client> {
 
-    String getClientEntity(@Param("id") String id);
-    Map<String, String> getClientsEntity(@Param("ids") List<String> ids);
     String getClientIdByCode(@Param("code") String code);
     String getActiveClientIdByCode(@Param("code") String code);
     List<Client> getClientByType(@Param("type") String type);

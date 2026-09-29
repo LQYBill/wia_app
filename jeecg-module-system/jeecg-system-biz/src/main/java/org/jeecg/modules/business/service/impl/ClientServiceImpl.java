@@ -105,11 +105,11 @@ public class ClientServiceImpl extends ServiceImpl<ClientMapper, Client> impleme
             }
         }
 
-        List<InvoiceEntity> dbInvoiceEntities = invoiceEntityMapper.selectByMainId(client.getId());
-        Map<String, InvoiceEntity> dbInvoiceEntityMap = dbInvoiceEntities.stream()
-                .collect(Collectors.toMap(InvoiceEntity::getId, e -> e));
-        Set<String> incomingInvoiceEntityIds = new HashSet<>();
         if (invoiceEntityList != null) {
+            List<InvoiceEntity> dbInvoiceEntities = invoiceEntityMapper.selectByMainId(client.getId());
+            Map<String, InvoiceEntity> dbInvoiceEntityMap = dbInvoiceEntities.stream()
+                    .collect(Collectors.toMap(InvoiceEntity::getId, e -> e));
+            Set<String> incomingInvoiceEntityIds = new HashSet<>();
             enforceSingleDefault(invoiceEntityList);
             for (InvoiceEntity invoiceEntity : invoiceEntityList) {
                 invoiceEntity.setClientId(client.getId());
@@ -120,10 +120,10 @@ public class ClientServiceImpl extends ServiceImpl<ClientMapper, Client> impleme
                     invoiceEntityMapper.insert(invoiceEntity);
                 }
             }
-        }
-        for (InvoiceEntity dbInvoiceEntity : dbInvoiceEntities) {
-            if (!incomingInvoiceEntityIds.contains(dbInvoiceEntity.getId())) {
-                invoiceEntityMapper.deleteById(dbInvoiceEntity.getId());
+            for (InvoiceEntity dbInvoiceEntity : dbInvoiceEntities) {
+                if (!incomingInvoiceEntityIds.contains(dbInvoiceEntity.getId())) {
+                    invoiceEntityMapper.deleteById(dbInvoiceEntity.getId());
+                }
             }
         }
     }
@@ -193,11 +193,18 @@ public class ClientServiceImpl extends ServiceImpl<ClientMapper, Client> impleme
 
     @Override
     public String getClientEntity(String id) {
-        return clientMapper.getClientEntity(id);
+        return buildInvoiceClient(id, null).getInvoiceEntity();
     }
     @Override
     public Map<String, String> getClientsEntity(List<String> ids) {
-        return clientMapper.getClientsEntity(ids);
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, String> names = new HashMap<>();
+        for (String id : ids) {
+            names.put(id, getClientEntity(id));
+        }
+        return names;
     }
 
     @Override
@@ -210,7 +217,9 @@ public class ClientServiceImpl extends ServiceImpl<ClientMapper, Client> impleme
     }
 
     @Override
+    @Transactional
     public void anonymizePersonalData(int directClientAnonymizationPeriod) {
+        invoiceEntityMapper.anonymizePersonalData(directClientAnonymizationPeriod);
         clientMapper.anonymizePersonalData(directClientAnonymizationPeriod);
     }
 
@@ -244,8 +253,7 @@ public class ClientServiceImpl extends ServiceImpl<ClientMapper, Client> impleme
             invoiceEntity = resolveFallbackEntity(clientId);
         }
         if (invoiceEntity == null) {
-            log.info("[INVOICE_ENTITY] client={}, branch=NO_ENTITY_FALLBACK_TO_CLIENT_FIELDS", clientId);
-            return client;
+            throw new IllegalStateException("Client has no invoice entity: " + clientId);
         }
         return overlayInvoiceEntity(client, invoiceEntity);
     }
@@ -254,8 +262,7 @@ public class ClientServiceImpl extends ServiceImpl<ClientMapper, Client> impleme
      * Picks an entity for a client when none was explicitly specified: the only one if
      * there's just one, the one flagged default if there are several, or an arbitrary
      * one if several exist but none is flagged default. Returns null only if the client
-     * has no invoice entity at all, in which case callers fall back to the client's own
-     * (legacy) fields.
+     * has no invoice entity at all.
      */
     private InvoiceEntity resolveFallbackEntity(String clientId) {
         List<InvoiceEntity> entities = invoiceEntityMapper.selectByMainId(clientId);
