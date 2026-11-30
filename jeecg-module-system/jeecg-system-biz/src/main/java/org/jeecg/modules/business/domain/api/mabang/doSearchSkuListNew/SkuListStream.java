@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.function.Predicate;
 
 /**
  * This class provide stream of order.
@@ -35,18 +36,26 @@ public class SkuListStream implements NetworkDataStream<SkuData> {
     }
     @Override
     public List<SkuData> all() {
+        return all(this::shouldSync);
+    }
+
+    public List<SkuData> allForPurchase() {
+        return all(sku -> SkuStatus.Normal.equals(sku.getStatus()) || SkuStatus.StoppedSelling.equals(sku.getStatus()));
+    }
+
+    private List<SkuData> all(Predicate<SkuData> include) {
         SkuData firstElement = attempt();
         if (firstElement == null) {
             return Collections.emptyList();
         }
 
         ArrayList<SkuData> res = new ArrayList<>();
-        if (shouldSync(firstElement)) {
+        if (include.test(firstElement)) {
             res.add(firstElement);
         }
         while (hasNext()) {
             SkuData nextSku = next();
-            if (shouldSync(nextSku)) {
+            if (include.test(nextSku)) {
                 res.add(nextSku);
             }
         }

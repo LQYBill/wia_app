@@ -39,6 +39,18 @@ class SkuPaginationTest {
         when(raw.next()).thenReturn(nullPage());
         assertEquals(1, new SkuListStream(raw).all().size());
     }
+    @Test void purchaseLookupKeepsStoppedRowsForExplicitExclusion() {
+        NetworkDataStream<SkuListResponse> raw = source();
+        when(raw.attempt()).thenReturn(SkuListResponse.parse(JSON.parseObject(
+                "{\"code\":200,\"data\":{\"data\":[{\"stockSku\":\"stopped\",\"status\":5},"
+                        + "{\"stockSku\":\"normal\",\"status\":3},"
+                        + "{\"stockSku\":\"liquidation\",\"status\":4}]}}")));
+        SkuListStream stream = new SkuListStream(raw);
+        assertEquals(Arrays.asList("stopped", "normal"),
+                stream.allForPurchase().stream().map(SkuData::getErpCode).collect(Collectors.toList()));
+        assertEquals(Collections.singletonList("normal"),
+                stream.all().stream().map(SkuData::getErpCode).collect(Collectors.toList()));
+    }
     @Test void repeatedHasNextCallsDoNotFetchTwiceOrSkipRows() {
         NetworkDataStream<SkuListResponse> raw = source();
         when(raw.attempt()).thenReturn(page("A", "2"));

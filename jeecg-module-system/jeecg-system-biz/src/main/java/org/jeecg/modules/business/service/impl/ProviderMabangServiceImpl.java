@@ -121,7 +121,7 @@ public class ProviderMabangServiceImpl extends ServiceImpl<ProviderMabangMapper,
                         .setTotal(50);
                 SkuListRawStream skuListRawStream = new SkuListRawStream(skuListRequestBody);
                 SkuListStream skuListStream = new SkuListStream(skuListRawStream);
-                skuDataList.addAll(skuListStream.all());
+                skuDataList.addAll(skuListStream.allForPurchase());
             }
         }
         if(!stockSkuList.isEmpty()) {
@@ -133,7 +133,7 @@ public class ProviderMabangServiceImpl extends ServiceImpl<ProviderMabangMapper,
                     .setTotal(stockSkuList.size());
             SkuListRawStream skuListRawStream = new SkuListRawStream(skuListRequestBody);
             SkuListStream skuListStream = new SkuListStream(skuListRawStream);
-            skuDataList.addAll(skuListStream.all());
+            skuDataList.addAll(skuListStream.allForPurchase());
         }
         if(skuDataList.isEmpty()) {
             log.error("Couldn't get SKU data from Mabang API for invoice : {}", metaData.getInvoiceCode());
@@ -146,7 +146,22 @@ public class ProviderMabangServiceImpl extends ServiceImpl<ProviderMabangMapper,
         }
         Map<String, String> erpCodeMismatchNotes = logSkuCodeMismatchDiagnostics(skuQuantities, skuDataMap);
         if (!skuDataMap.keySet().containsAll(skuQuantities.keySet())) {
+            List<String> missingSkus = skuQuantities.keySet().stream()
+                    .filter(code -> !skuDataMap.containsKey(code)).sorted().collect(Collectors.toList());
+            log.warn("Missing purchasable SKU data from Mabang for invoice {}: {}", metaData.getInvoiceCode(), missingSkus);
             responses.addFailure("Missing SKU data from Mabang; no purchase plan created");
+            return responses;
+        }
+        skuDataMap.keySet().retainAll(skuQuantities.keySet());
+        List<String> stoppedSkus = skuDataMap.values().stream()
+                .filter(sku -> SkuStatus.StoppedSelling.equals(sku.getStatus()))
+                .map(SkuData::getErpCode).sorted().collect(Collectors.toList());
+        if (!stoppedSkus.isEmpty()) {
+            log.warn("Skipping stopped-selling Mabang SKUs for invoice {}: {}", metaData.getInvoiceCode(), stoppedSkus);
+            skuDataMap.keySet().removeAll(stoppedSkus);
+        }
+        if (skuDataMap.isEmpty()) {
+            responses.addFailure("All requested SKUs have stopped selling on Mabang; no purchase plan created");
             return responses;
         }
         // A paid self-service quote must not silently switch supplier at procurement time.
@@ -160,8 +175,7 @@ public class ProviderMabangServiceImpl extends ServiceImpl<ProviderMabangMapper,
             if (!quote.isEnabled()) continue;
             for (Map.Entry<String, String> entry : quote.getErpCodes().entrySet()) {
                 String code = entry.getValue();
-                // Gifts excluded by the existing procurement query are not submitted to Mabang.
-                if (!skuQuantities.containsKey(code)) continue;
+                if (!skuDataMap.containsKey(code)) continue;
                 SkuData current = skuDataMap.get(code);
                 String supplier = current == null || current.getSupplier() == null ? null : current.getSupplier().trim();
                 if (!Objects.equals(quote.getSuppliers().get(entry.getKey()), supplier)
