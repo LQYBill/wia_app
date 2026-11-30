@@ -17,6 +17,7 @@ import org.jeecg.modules.business.service.IGiftRulesService;
 import org.jeecg.modules.business.service.IPlatformOrderMabangService;
 import org.jeecg.modules.business.service.IPlatformOrderService;
 import org.jetbrains.annotations.NotNull;
+import org.quartz.DisallowConcurrentExecution;
 import org.quartz.Job;
 import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
@@ -29,7 +30,6 @@ import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
@@ -37,12 +37,18 @@ import java.util.stream.Collectors;
 import static java.util.stream.Collectors.groupingBy;
 
 @Slf4j
+@DisallowConcurrentExecution
 public class AddGiftJob implements Job {
 
     private static final Integer DEFAULT_NUMBER_OF_DAYS = 30;
 
     private static final ZoneId CTT = ZoneId.of("Asia/Shanghai");
-    private static final List<String> DEFAULT_SHOPS = Arrays.asList("FC Takumiya", "FCFR");
+    private static final String NP_ROTARE_SHOP = "NP rotare";
+    private static final String NP_OVER_180_LABEL = "NP 超过180欧";
+    private static final String NP_STANDARD_GIFT = "20261026JY003-NP";
+    private static final String NP_OVER_180_GIFT = "20261123JY003-NP";
+    private static final String NP_OVER_180_ALTERNATIVE_GIFT = "20261123JY013-NP";
+    private static final List<String> DEFAULT_SHOPS = Arrays.asList("FC Takumiya", "FCFR", NP_ROTARE_SHOP);
     private static final Integer DEFAULT_NUMBER_OF_THREADS = 10;
     private static final String OBSOLETE_STATUS_CODE = "4";
     private static final Integer MABANG_API_RATE_LIMIT_PER_MINUTE = 300;
@@ -108,7 +114,7 @@ public class AddGiftJob implements Job {
         for (List<String> platformOrderIdList : platformOrderIdLists) {
             requests.add(new OrderListRequestBody().setPlatformOrderIds(platformOrderIdList));
         }
-        List<Order> mabangOrders = new ArrayList<>();
+        List<Order> mabangOrders = Collections.synchronizedList(new ArrayList<>());
 
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
@@ -160,17 +166,32 @@ public class AddGiftJob implements Job {
     }
 
     @NotNull
-    private static List<ChangeOrderRequestBody> constructGiftInsertionRequests(List<Order> mabangOrders,
-                                                                               Map<String, Map<Boolean, List<GiftRule>>> rulesMap,
-                                                                               Map<String, Set<String>> giftSetByShop,
-                                                                               List<Order> ordersWithLogistic) {
+    static List<ChangeOrderRequestBody> constructGiftInsertionRequests(List<Order> mabangOrders,
+                                                                       Map<String, Map<Boolean, List<GiftRule>>> rulesMap,
+                                                                       Map<String, Set<String>> giftSetByShop,
+                                                                       List<Order> ordersWithLogistic) {
         List<ChangeOrderRequestBody> giftInsertionRequests = new ArrayList<>();
         Map<String, List<Order>> ordersByShop = mabangOrders.stream().collect(groupingBy(Order::getShopErpCode));
         // Go through orders by Shop
         for (Map.Entry<String, List<Order>> entry : ordersByShop.entrySet()) {
             String shopCode = entry.getKey();
             log.info("Going through orders from shop {}", shopCode);
+            if (NP_ROTARE_SHOP.equalsIgnoreCase(shopCode)) {
+                for (Order order : entry.getValue()) {
+                    ChangeOrderRequestBody request = buildNpRotareGiftRequest(order);
+                    if (request != null) {
+                        giftInsertionRequests.add(request);
+                        if (order.hasLogisticChannelAssigned()) {
+                            ordersWithLogistic.add(order);
+                        }
+                    }
+                }
+                continue;
+            }
             Map<Boolean, List<GiftRule>> rulesByType = rulesMap.get(shopCode);
+            if (rulesByType == null) {
+                continue;
+            }
             Set<String> giftSkuSet = giftSetByShop.get(shopCode);
             List<GiftRule> matchingQuantityRules = rulesByType.get(Boolean.TRUE);
             List<GiftRule> nonMatchingQuantityRules = rulesByType.get(Boolean.FALSE);
@@ -240,6 +261,43 @@ public class AddGiftJob implements Job {
             log.info("Ended processing orders from shop {}", shopCode);
         }
         return giftInsertionRequests;
+    }
+
+    private static ChangeOrderRequestBody buildNpRotareGiftRequest(Order order) {
+        if (order.getOrderItems() == null) {
+            return null;
+        }
+        OrderTypeNew orderType = order.getOrderType();
+        boolean over180 = orderType != null && (hasNpOver180Label(orderType.getNormalLabels())
+                || hasNpOver180Label(orderType.getAbnormalLabels()));
+        String defaultGift = over180 ? NP_OVER_180_GIFT : NP_STANDARD_GIFT;
+
+        boolean hasActiveItems = false;
+        for (OrderItem item : order.getOrderItems()) {
+            if (OBSOLETE_STATUS_CODE.equals(item.getStatus())) {
+                continue;
+            }
+            hasActiveItems = true;
+            String sku = item.getErpCode();
+            if (defaultGift.equals(sku) || (over180 && NP_OVER_180_ALTERNATIVE_GIFT.equals(sku))) {
+                return null;
+            }
+        }
+        if (!hasActiveItems) {
+            return null;
+        }
+
+        HashSet<Pair<String, Integer>> newSkuData = new HashSet<>();
+        newSkuData.add(Pair.of(defaultGift, 1));
+        return new ChangeOrderRequestBody(order.getPlatformOrderId(), null, null, newSkuData, null);
+    }
+
+    private static boolean hasNpOver180Label(OrderTypeLabel[] labels) {
+        if (labels == null) {
+            return false;
+        }
+        return Arrays.stream(labels).filter(Objects::nonNull)
+                .anyMatch(label -> NP_OVER_180_LABEL.equals(label.getName()));
     }
 
     private static boolean shouldIgnoreForErpStatusOrCountry(Order order, GiftRule giftRule) {
