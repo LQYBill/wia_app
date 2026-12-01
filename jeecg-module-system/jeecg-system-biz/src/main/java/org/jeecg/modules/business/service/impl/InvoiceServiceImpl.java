@@ -1,6 +1,7 @@
 package org.jeecg.modules.business.service.impl;
 
 import com.alibaba.fastjson.JSONObject;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.extern.slf4j.Slf4j;
 import org.jeecg.common.api.vo.Result;
@@ -13,6 +14,7 @@ import org.jeecg.modules.message.websocket.WebSocketSender;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
 import java.math.BigDecimal;
@@ -82,6 +84,7 @@ public class InvoiceServiceImpl extends ServiceImpl<InvoiceMapper, Invoice> impl
      * @return if invoice is successfully cancelled and files are deleted, will return false even when some files are just missing
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean cancelInvoice(String id, String invoiceNumber, String clientId, boolean isEmployee) {
         String operationType = Balance.OperationType.DebitCancellation.name();
         String originalOperationType = Balance.OperationType.Debit.name();
@@ -90,18 +93,25 @@ public class InvoiceServiceImpl extends ServiceImpl<InvoiceMapper, Invoice> impl
 
         String invoiceType = Invoice.getType(invoiceNumber);
         String invoiceEntity;
-        extraFeeService.cancelInvoice(invoiceNumber, clientId);
-        savRefundService.cancelInvoice(invoiceNumber, clientId);
+        PurchaseOrder purchaseToCancel = null;
         if(invoiceType.equalsIgnoreCase(PURCHASE.name())) {
-            PurchaseOrder po = purchaseOrderService.getById(id);
-            if(po == null) {
+            // Serialize cancellation attempts before checking the purchase order status.
+            purchaseToCancel = purchaseOrderService.getOne(new QueryWrapper<PurchaseOrder>()
+                    .eq("id", id).eq("invoice_number", invoiceNumber).eq("client_id", clientId)
+                    .last("FOR UPDATE"));
+            if(purchaseToCancel == null) {
                 log.error("Error while cancelling purchase order : order not found for id : {}", id);
                 return false;
             }
-            if(po.getStatus() == PurchaseOrder.Status.Cancelled.getCode()) {
+            if(purchaseToCancel.getStatus() == PurchaseOrder.Status.Cancelled.getCode()) {
                 log.error("Purchase order already cancelled : {}", id);
                 return false;
             }
+        }
+        extraFeeService.cancelInvoice(invoiceNumber, clientId);
+        savRefundService.cancelInvoice(invoiceNumber, clientId);
+        if(purchaseToCancel != null) {
+            PurchaseOrder po = purchaseToCancel;
             LocalDate orderDate = po.getCreateTime().toInstant().atZone(Calendar.getInstance().getTimeZone().toZoneId()).toLocalDate();
             LocalDate twoWeeksAgo = LocalDate.now().minusDays(CANCEL_DAYS_LIMIT);
             if(!isEmployee && orderDate.isBefore(twoWeeksAgo)) {
@@ -112,6 +122,7 @@ public class InvoiceServiceImpl extends ServiceImpl<InvoiceMapper, Invoice> impl
                 log.error("Purchase order {} is already ordered, cannot be cancelled", invoiceNumber);
                 return false;
             }
+            amount = Objects.requireNonNull(po.getFinalAmount(), "Missing purchase invoice final amount");
             currencyId = po.getCurrencyId();
             if (po.getInventoryDocumentString() != null && !po.getInventoryDocumentString().isEmpty())
                 shippingInvoiceService.deleteAttachmentFile(po.getInventoryDocumentString());

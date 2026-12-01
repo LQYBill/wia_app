@@ -71,7 +71,7 @@
     </select>
     <update id="cancelInvoice">
         UPDATE purchase_order po
-        JOIN purchase_order_sku pos ON po.id = pos.purchase_order_id
+        LEFT JOIN purchase_order_sku pos ON po.id = pos.purchase_order_id
         SET po.status = 0,
             pos.status = 0
         WHERE po.id = #{id};
