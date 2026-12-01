@@ -82,20 +82,28 @@ public class AddPortraitTubeJobTest {
     }
 
     @Test
-    public void size56_packsGroupsOfThreeAndRemainingOneOrTwo() throws Exception {
+    public void size56_usesTrebleTubesForFullAndPartialGroups() throws Exception {
         for (int quantity = 1; quantity <= 10; quantity++) {
-            HashSet<Pair<String, Integer>> expected = new HashSet<>();
-            if (quantity / 3 > 0) expected.add(Pair.of("PJ349600048-JCH", quantity / 3));
-            if (quantity % 3 > 0) expected.add(Pair.of("PJ349600045-JCH", 1));
-            assertEquals(expected, findTubes(item("JJ314XX02YY-JCH", quantity)).getRight());
+            assertEquals(Collections.singleton(Pair.of("PJ349600048-JCH", (quantity + 2) / 3)),
+                    findTubes(item("JJ314XX02YY-JCH", quantity)).getRight());
         }
+    }
+
+    @Test
+    public void retiredSize60Tube_isReplacedAndCountedWithExistingTrebleTube() throws Exception {
+        Pair<HashSet<Pair<String, Integer>>, HashSet<Pair<String, Integer>>> tubes =
+                findTubes(item("PJ349600045-JCH", 1), item("PJ349600048-JCH", 1),
+                        item("JJ314XX02YY-JCH", 4));
+        assertEquals(new HashSet<>(Arrays.asList(
+                Pair.of("PJ349600045-JCH", 1), Pair.of("PJ349600048-JCH", 1))), tubes.getLeft());
+        assertEquals(Collections.singleton(Pair.of("PJ349600048-JCH", 2)), tubes.getRight());
     }
 
     @Test
     public void mixedSizes_aggregateEachGroupBeforePacking() throws Exception {
         HashSet<Pair<String, Integer>> expected = new HashSet<>(Arrays.asList(
                 Pair.of("PJ95430040-WIA", 6), Pair.of("PJ95530040-WIA", 4),
-                Pair.of("PJ349600048-JCH", 1), Pair.of("PJ349600045-JCH", 1)));
+                Pair.of("PJ349600048-JCH", 2)));
         assertEquals(expected, findTubes(
                 item("JJ2502-TEST", 10), item("JJ2500-TEST", 4), item("JJ314XX00YY-JCH", 2),
                 item("JJ2501-TEST", 4), item("JJ314XX01YY-JCH", 6),
@@ -118,7 +126,7 @@ public class AddPortraitTubeJobTest {
     public void adequateTubes_areStableAndObsoleteItemsAreIgnored() throws Exception {
         for (String[] mapping : new String[][]{
                 {"JJ2502-TEST", "PJ95430040-WIA"}, {"JJ2501-TEST", "PJ95530040-WIA"},
-                {"JJ314XX02YY-JCH", "PJ349600045-JCH"}}) {
+                {"JJ314XX02YY-JCH", "PJ349600048-JCH"}}) {
             Pair<HashSet<Pair<String, Integer>>, HashSet<Pair<String, Integer>>> tubes =
                     findTubes(item(mapping[0], 1), item(mapping[1], 1));
             assertEquals(tubes.getLeft(), tubes.getRight());
@@ -152,7 +160,7 @@ public class AddPortraitTubeJobTest {
     public void triptychs_andOrdinaryCanvases_addTubeQuantitiesWithoutSharing() throws Exception {
         HashSet<Pair<String, Integer>> expected = new HashSet<>(Arrays.asList(
                 Pair.of("PJ95430040-WIA", 4), Pair.of("PJ95530040-WIA", 3),
-                Pair.of("PJ349600048-JCH", 3), Pair.of("PJ349600045-JCH", 1)));
+                Pair.of("PJ349600048-JCH", 4)));
         assertEquals(expected, findTubes(
                 item("JJ25VF00AAA-WIA", 1), item("JJ25VF00BBB-WIA", 2),
                 item("JJ25VF01AAA-WIA", 2), item("JJ25VF02AAA-WIA", 2),

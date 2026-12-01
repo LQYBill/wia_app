@@ -39,14 +39,14 @@ public class AddPortraitTubeJob implements Job {
     private static final Integer DEFAULT_NUMBER_OF_THREADS = 10;
     private static final String TUBE_40_SKU = "PJ95430040-WIA";
     private static final String TUBE_50_SKU = "PJ95530040-WIA";
-    private static final String TUBE_60_SKU_SINGLE_DOUBLE = "PJ349600045-JCH";
+    private static final String RETIRED_TUBE_60_SKU_SINGLE_DOUBLE = "PJ349600045-JCH";
     private static final String TUBE_60_SKU_TREBLE = "PJ349600048-JCH";
 
     // Include retired tubes so existing order items can be removed when applying the new rules.
     private static final List<String> TUBE_SKUS = Arrays.asList(
             "PJ95310032-WIA", "PJ349600032-JCH", "PJ95330045-WIA", "PJ95530032-WIA", "PJ95430032-WIA",
             "PJ349500032-JCH", "PJ349400032-JCH", "PJ95330032-WIA", "PJ349500045-JCH", "PJ349400045-JCH",
-            TUBE_40_SKU, TUBE_50_SKU, TUBE_60_SKU_SINGLE_DOUBLE, TUBE_60_SKU_TREBLE);
+            TUBE_40_SKU, TUBE_50_SKU, RETIRED_TUBE_60_SKU_SINGLE_DOUBLE, TUBE_60_SKU_TREBLE);
     private static final String PREFIX_50_CANVAS = "JJ2501";
     private static final String PREFIX_50_CANVAS_CHROME = "JJ2001";
     private static final String PREFIX_40_CANVAS = "JJ2500";
@@ -372,12 +372,10 @@ public class AddPortraitTubeJob implements Job {
         addIfPositive(adequateTubes, TUBE_50_SKU,
                 (canvas50TubeCount + MAXIMUM_CANVAS_IN_TUBE - 1) / MAXIMUM_CANVAS_IN_TUBE
                         + counts.triptych50TubeCount);
-        // Pack each full group of three 56*76 canvases together, then the remaining one or two.
+        // Pack up to three 56*76 canvases per tube and reserve one tube per triptych set.
         addIfPositive(adequateTubes, TUBE_60_SKU_TREBLE,
-                counts.canvasNew56Count / MAXIMUM_56_CANVAS_IN_TUBE + counts.triptych60TubeCount);
-        if (counts.canvasNew56Count % MAXIMUM_56_CANVAS_IN_TUBE > 0) {
-            addIfPositive(adequateTubes, TUBE_60_SKU_SINGLE_DOUBLE, 1);
-        }
+                (counts.canvasNew56Count + MAXIMUM_56_CANVAS_IN_TUBE - 1) / MAXIMUM_56_CANVAS_IN_TUBE
+                        + counts.triptych60TubeCount);
     }
 
     static class CanvasCounts {
