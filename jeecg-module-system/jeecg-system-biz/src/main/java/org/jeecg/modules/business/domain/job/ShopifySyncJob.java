@@ -59,6 +59,8 @@ public class ShopifySyncJob implements Job {
         List<PlatformOrderShopSync> ordersReadyForShopifySync = platformOrderService.fetchOrderInShopsReadyForShopifySync(shops);
         // Keep the original local order attached to each request, including split-order suffixes.
         Map<CreateFulfillmentRequestBody, String> sourceOrderIds = new ConcurrentHashMap<>();
+        Set<String> syncedPlatformOrderIds = ConcurrentHashMap.newKeySet();
+        Set<String> incompletePlatformOrderIds = ConcurrentHashMap.newKeySet();
 
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 SHOPIFY_API_RATE_LIMIT_PER_SHOP_PER_MINUTE, TimeUnit.MINUTES);
@@ -71,12 +73,20 @@ public class ShopifySyncJob implements Job {
                     try {
                         String responseStr = fetchFulfillmentOrders(new GetFulfillmentRequestBody(order));
                         FulfillmentOrdersResponse response = mapper.readValue(responseStr, FulfillmentOrdersResponse.class);
-                        for (FulfillmentOrder fulfillmentOrder : response.getFulfillmentOrders()) {
-                            if (fulfillmentOrder.isOpen()) {
+                        List<FulfillmentOrder> fulfillmentOrders = response.getFulfillmentOrders();
+                        String platformOrderId = order.getPlatformOrderId();
+                        if (!fulfillmentOrders.isEmpty() && fulfillmentOrders.stream()
+                                .allMatch(fulfillment -> fulfillment != null && fulfillment.isFulfilled())) {
+                            syncedPlatformOrderIds.add(platformOrderId);
+                            log.info("Order {} is already fulfilled in Shopify; skipping fulfillment creation.", platformOrderId);
+                            return true;
+                        }
+                        for (FulfillmentOrder fulfillmentOrder : fulfillmentOrders) {
+                            if (fulfillmentOrder != null && fulfillmentOrder.isOpen()) {
                                 sourceOrderIds.put(new CreateFulfillmentRequestBody(fulfillmentOrder.getId(), order),
-                                        order.getPlatformOrderId());
-                            } else {
-                                log.info("Order {} is already fulfilled, skipping.", order.getPlatformOrderId());
+                                        platformOrderId);
+                            } else if (fulfillmentOrder == null || !fulfillmentOrder.isFulfilled()) {
+                                incompletePlatformOrderIds.add(platformOrderId);
                             }
                         }
                         success = true;
@@ -96,21 +106,23 @@ public class ShopifySyncJob implements Job {
         List<CreateFulfillmentRequestBody> createFulfillmentRequests = new ArrayList<>(sourceOrderIds.keySet());
         log.info("{} fulfillment creation requests to be sent to ShopifyAPI", createFulfillmentRequests.size());
 
-        Set<String> syncedPlatformOrderIds = ConcurrentHashMap.newKeySet();
         List<CompletableFuture<Boolean>> fulfillmentCreationFutures = createFulfillmentRequests.stream()
                 .map(changeOrderRequestBody -> CompletableFuture.supplyAsync(() -> {
                     boolean success = false;
+                    String platformOrderId = sourceOrderIds.get(changeOrderRequestBody);
                     try {
                         String responseStr = createFulfillment(changeOrderRequestBody);
                         FulfillmentCreationResponse response = mapper.readValue(responseStr, FulfillmentCreationResponse.class);
                         success = response.getFulfillment().isSuccess();
-                        if (success) {
-                            syncedPlatformOrderIds.add(sourceOrderIds.get(changeOrderRequestBody));
-                        }
                     } catch (RuntimeException e) {
                         log.error("Error communicating with ShopifyAPI", e);
                     } catch (JsonProcessingException e) {
                         log.error("Error processing json", e);
+                    }
+                    if (success) {
+                        syncedPlatformOrderIds.add(platformOrderId);
+                    } else {
+                        incompletePlatformOrderIds.add(platformOrderId);
                     }
                     return success;
                 }, throttlingExecutorService))
@@ -120,6 +132,7 @@ public class ShopifySyncJob implements Job {
         nbSuccesses = results.stream().filter(b -> b).count();
         log.info("{}/{} fulfillment creation requests have succeeded.", nbSuccesses, createFulfillmentRequests.size());
 
+        syncedPlatformOrderIds.removeAll(incompletePlatformOrderIds);
         if (!syncedPlatformOrderIds.isEmpty()) {
             platformOrderService.updateShopifySynced(syncedPlatformOrderIds);
             log.info("Those orders have been marked as shopify synced : {} ", syncedPlatformOrderIds);
