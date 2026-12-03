@@ -165,10 +165,11 @@ public interface PlatformOrderMapper extends BaseMapper<PlatformOrder> {
                                                @Param("endDateTime") LocalDateTime endDateTime,
                                                @Param("shops") List<String> shops);
 
-    List<String> fetchInvoicedShippedOrdersNotInShops(@Param("startDateTime") LocalDateTime startDatetime,
-                                                      @Param("endDateTime") LocalDateTime endDatetime,
-                                                      @Param("shops") List<String> shopCodes,
-                                                      @Param("excludedTrackingNumbersRegex") String excludedTrackingNumbersRegex);
+    List<String> fetchInvoicedShippedOrdersForArchiving(
+            @Param("startDateTime") LocalDateTime startDatetime,
+            @Param("endDateTime") LocalDateTime endDatetime,
+            @Param("excludedShops") List<String> excludedShops,
+            @Param("excludedTrackingNumbersRegex") String excludedTrackingNumbersRegex);
 
     List<PlatformOrderShopSync> fetchOrderInShopsReadyForShopifySync(@Param("shops") List<String> shopCodes);
     List<PlatformOrderShopSync> fetchOrderInShopsWithoutShopifyNote(@Param("shops") List<String> shopCodes);

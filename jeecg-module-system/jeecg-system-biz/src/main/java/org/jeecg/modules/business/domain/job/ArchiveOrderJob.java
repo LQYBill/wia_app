@@ -45,7 +45,7 @@ public class ArchiveOrderJob implements Job {
         LocalDateTime endDateTime = LocalDateTime.now(ZoneId.of(ZoneId.SHORT_IDS.get("CTT")));
         LocalDateTime startDateTime = endDateTime.minusDays(DEFAULT_NUMBER_OF_DAYS);
         String excludedTrackingNumbersRegex = null;
-        List<String> shops = DEFAULT_EXCLUDED_SHOPS;
+        List<String> excludedShops = DEFAULT_EXCLUDED_SHOPS;
         JobDataMap jobDataMap = context.getMergedJobDataMap();
         String parameter = ((String) jobDataMap.get("parameter"));
         if (parameter != null) {
@@ -68,7 +68,7 @@ public class ArchiveOrderJob implements Job {
                     for (int i = 0; i < shopsArray.length(); i++) {
                         shopList.add(shopsArray.getString(i));
                     }
-                    shops = shopList;
+                    excludedShops = shopList;
                 }
             } catch (JSONException e) {
                 log.error("Error while parsing parameter as JSON, falling back to default parameters.");
@@ -79,7 +79,8 @@ public class ArchiveOrderJob implements Job {
             throw new RuntimeException("EndDateTime must be strictly greater than StartDateTime !");
         }
 
-        List<String> platformOrderIds = platformOrderService.fetchInvoicedShippedOrdersNotInShops(startDateTime, endDateTime, shops, excludedTrackingNumbersRegex);
+        List<String> platformOrderIds = platformOrderService.fetchInvoicedShippedOrdersForArchiving(
+                startDateTime, endDateTime, excludedShops, excludedTrackingNumbersRegex);
 
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);

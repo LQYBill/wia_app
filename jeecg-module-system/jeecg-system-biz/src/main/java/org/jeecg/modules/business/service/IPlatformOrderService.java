@@ -142,16 +142,16 @@ public interface IPlatformOrderService extends IService<PlatformOrder> {
     List<PlatformOrder> fetchUninvoicedOrdersForShops(LocalDateTime startDate, LocalDateTime endDate, List<String> shops);
 
     /**
-     * Fetch platformOrderId of shipped AND invoiced orders, from startDatetime to endDatetime, excluding orders from
-     * shops whose codes are in shopCodes
+     * Fetch IDs of shipped and invoiced orders in the date range that are eligible for archiving.
      *
      * @param startDatetime                Start date time
      * @param endDatetime                  End date time
-     * @param shopCodes                    Codes for shops which are to be excluded from request
+     * @param excludedShops                Shop codes that require a successful Shopify sync before archiving
      * @param excludedTrackingNumbersRegex Tracking numbers matching the REGEX to be excluded
      * @return List of PlatformOrderIDs
      */
-    List<String> fetchInvoicedShippedOrdersNotInShops(LocalDateTime startDatetime, LocalDateTime endDatetime, List<String> shopCodes, String excludedTrackingNumbersRegex);
+    List<String> fetchInvoicedShippedOrdersForArchiving(LocalDateTime startDatetime, LocalDateTime endDatetime,
+                                                       List<String> excludedShops, String excludedTrackingNumbersRegex);
 
     List<PlatformOrderShopSync> fetchOrderInShopsReadyForShopifySync(List<String> shopCodes);
 

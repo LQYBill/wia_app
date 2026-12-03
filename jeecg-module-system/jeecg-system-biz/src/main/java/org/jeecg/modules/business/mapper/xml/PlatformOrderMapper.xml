@@ -438,26 +438,23 @@
         AND erp_status IN (1,2);
     </select>
 
-    <select id="fetchInvoicedShippedOrdersNotInShops" resultType="java.lang.String">
-        SELECT platform_order_id
-        FROM platform_order po join shop s ON po.shop_id = s.id
-        WHERE erp_code NOT IN
-        <foreach
-                collection="shops"
-                separator=","
-                open="("
-                close=")"
-                index="index"
-                item="shop"
-        >
-            #{shop}
-        </foreach>
-        AND shipping_time &gt;= #{startDateTime}
-        AND shipping_time &lt;= #{endDateTime}
-        AND shipping_invoice_number IS NOT NULL
-        AND erp_status = 3
-         <if test="excludedTrackingNumbersRegex != null">
-            AND tracking_number NOT REGEXP #{excludedTrackingNumbersRegex}
+    <select id="fetchInvoicedShippedOrdersForArchiving" resultType="java.lang.String">
+        SELECT po.platform_order_id
+        FROM platform_order po JOIN shop s ON po.shop_id = s.id
+        WHERE po.shipping_time &gt;= #{startDateTime}
+          AND po.shipping_time &lt;= #{endDateTime}
+          AND po.shipping_invoice_number IS NOT NULL
+          AND po.erp_status = 3
+        <if test="excludedShops != null and !excludedShops.isEmpty()">
+            AND s.erp_code IS NOT NULL
+            AND (s.erp_code NOT IN
+                <foreach collection="excludedShops" item="shop" open="(" separator="," close=")">
+                    #{shop}
+                </foreach>
+                OR po.shopify_synced = 1)
+        </if>
+        <if test="excludedTrackingNumbersRegex != null">
+            AND po.tracking_number NOT REGEXP #{excludedTrackingNumbersRegex}
         </if>
         ;
     </select>
