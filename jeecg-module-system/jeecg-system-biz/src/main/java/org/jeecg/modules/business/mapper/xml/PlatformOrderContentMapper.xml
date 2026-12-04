@@ -555,7 +555,7 @@
         SELECT sku_id AS ID,erp_code AS erpCode,(qty_not_allow_skip+CASE WHEN qty_allow_skip>virtual_stock THEN (qty_allow_skip-virtual_stock) ELSE 0 END) AS quantity -- qty to purchase for this invoice batch
         FROM(
         SELECT poc.sku_id AS sku_id,s.erp_code AS erp_code,
-        -- shops NOT allow skip: buy all required qty
+        -- shops missing options or not allowing stock deduction: buy all required qty
         SUM(CASE WHEN COALESCE(so.is_self_ignore_stock,0)=0 THEN COALESCE(poc.quantity,0) ELSE 0 END) AS qty_not_allow_skip,
         -- shops allow skip: buy only shortage vs virtual_stock
         SUM(CASE WHEN COALESCE(so.is_self_ignore_stock,0)=1 THEN COALESCE(poc.quantity,0) ELSE 0 END) AS qty_allow_skip,
@@ -563,7 +563,7 @@
         GREATEST(COALESCE(s.available_amount,0)+COALESCE(s.purchasing_amount,0)-COALESCE(reserved.reserved_qty,0),0) AS virtual_stock
         FROM platform_order_content poc
         JOIN platform_order po ON po.id=poc.platform_order_id
-        JOIN shop_options so ON so.shop_id=po.shop_id
+        LEFT JOIN shop_options so ON so.shop_id=po.shop_id
         JOIN sku s ON s.id=poc.sku_id
         LEFT JOIN(
         -- do NOT subtract purchase_quantity; in_transit is already counted in purchasing_amount
