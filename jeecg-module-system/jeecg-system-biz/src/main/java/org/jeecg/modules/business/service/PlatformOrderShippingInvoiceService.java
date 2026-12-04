@@ -237,6 +237,9 @@ public class PlatformOrderShippingInvoiceService {
     };
 
     public Period getValidPeriod(List<String> shopIDs) {
+        if (shopIDs == null || shopIDs.isEmpty()) {
+            return new Period(null, null, "");
+        }
         Date begin = platformOrderMapper.findEarliestUninvoicedPlatformOrder(shopIDs);
         Date end = platformOrderMapper.findLatestUninvoicedPlatformOrder(shopIDs);
         return new Period(begin, end, "");
