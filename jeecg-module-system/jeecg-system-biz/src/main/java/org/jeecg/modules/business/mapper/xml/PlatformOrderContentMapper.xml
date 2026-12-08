@@ -397,9 +397,20 @@
             OR virtual_product_available = 1;
     </select>
 
+    <sql id="hasWiaWarehouseSku">
+        EXISTS (
+            SELECT 1
+            FROM platform_order_content warehouse_item
+            JOIN sku warehouse_sku ON warehouse_sku.id = warehouse_item.sku_id
+            WHERE warehouse_item.platform_order_id = po.id
+              AND warehouse_sku.erp_code REGEXP '^D114300(RG|SL|GL)0[1-9]-VA$'
+        ) AS has_wia_warehouse_sku
+    </sql>
+
     <select id="searchShoumanOrderContent"
             resultType="org.jeecg.modules.business.entity.Shouman.ShoumanOrderBase" resultMap="shoumanOrderBaseResultMap">
         select sh.erp_code,
+               <include refid="hasWiaWarehouseSku"/>,
                po.platform_order_id,
                po.platform_order_number,
                po.postcode,
@@ -453,6 +464,7 @@
     <resultMap id="shoumanOrderBaseResultMap" type="org.jeecg.modules.business.entity.Shouman.ShoumanOrderBase">
         <id property="platformOrderId" column="platform_order_id" javaType="string"/>
         <result property="shopErpCode" column="erp_code" javaType="string"/>
+        <result property="hasWiaWarehouseSku" column="has_wia_warehouse_sku" javaType="boolean"/>
         <result property="platformOrderNumber" column="platform_order_number" javaType="string"/>
         <result property="postcode" column="postcode" javaType="string"/>
         <result property="recipient" column="recipient" javaType="string"/>
@@ -494,6 +506,7 @@
     <select id="searchShoumanOrderContentByPlatformOrderId"
             resultType="org.jeecg.modules.business.entity.Shouman.ShoumanOrderBase" resultMap="shoumanOrderBaseResultMap">
         select sh.erp_code,
+               <include refid="hasWiaWarehouseSku"/>,
                po.platform_order_id,
                po.platform_order_number,
                po.postcode,

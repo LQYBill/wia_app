@@ -28,6 +28,7 @@ public class OrderCreationRequestBody implements RequestBody {
     private final static String QUOTE = ":";
     private final static String WIA = "维亚智通";
     private final static String DROP_SHIPPING = "海外代发";
+    private final static String RETURN_TO_WIA_WAREHOUSE = "发回维亚仓库";
     private final static String TRANSACTION_NUMBER = "交易号";
     private final static String SHOP_CODE = "店铺名称";
     private final static String CUSTOM_PHOTO_URL = "定制照片链接";
@@ -301,8 +302,9 @@ public class OrderCreationRequestBody implements RequestBody {
                 .append("-")
                 .append(instance.get(Calendar.DAY_OF_MONTH))
                 .append(")");
-        // VA 所有店铺 和 EP POD店铺订单都添加 海外代发, 万邦除外
-        if ((shoumanOrderBase.getLogisticCompanyName() == null
+        if (shopErpCode.contains("VA") && shoumanOrderBase.isHasWiaWarehouseSku()) {
+            sb.append(RETURN_TO_WIA_WAREHOUSE);
+        } else if ((shoumanOrderBase.getLogisticCompanyName() == null
                 || !shoumanOrderBase.getLogisticCompanyName().equalsIgnoreCase("万邦"))
                 && (shopErpCode.contains("VA") || shopErpCode.contains("EP POD"))) {
             sb.append(DROP_SHIPPING);

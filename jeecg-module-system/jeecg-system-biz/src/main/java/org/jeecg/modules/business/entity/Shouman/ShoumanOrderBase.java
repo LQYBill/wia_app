@@ -10,6 +10,7 @@ import java.util.List;
 public class ShoumanOrderBase {
 
     private String shopErpCode;
+    private boolean hasWiaWarehouseSku;
     private String platformOrderId;
     private String platformOrderNumber;
     private String postcode;
