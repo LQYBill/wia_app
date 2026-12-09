@@ -1,0 +1,137 @@
+package org.jeecg.modules.business.domain.job;
+
+import com.google.common.util.concurrent.RateLimiter;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.jeecg.modules.business.domain.api.mabang.dochangeorder.*;
+import org.jeecg.modules.business.domain.api.mabang.getorderlist.*;
+import org.jeecg.modules.business.mapper.LogisticChannelMapper;
+import org.quartz.DisallowConcurrentExecution;
+import org.quartz.Job;
+import org.quartz.JobExecutionContext;
+import org.quartz.JobExecutionException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+
+@Slf4j
+@DisallowConcurrentExecution
+public class WsOrderAddressJob implements Job {
+    @Autowired
+    private LogisticChannelMapper channelMapper;
+    @Autowired
+    private JdbcTemplate jdbc;
+    private final RateLimiter rateLimiter = RateLimiter.create(5);
+
+    @Override
+    public void execute(JobExecutionContext context) throws JobExecutionException {
+        Set<String> channels = new HashSet<>(channelMapper.listWsChannelNames());
+        Map<String, String> pending = new HashMap<>();
+        jdbc.query("SELECT platform_order_id, target_hash FROM ws_order_address_retry",
+                (RowCallbackHandler) row -> pending.put(row.getString(1), row.getString(2)));
+        int completed = 0;
+        int failed = 0;
+        if (channels.isEmpty()) {
+            log.info("No WS logistics channels configured");
+            return;
+        }
+        for (OrderStatus status : Arrays.asList(OrderStatus.Pending, OrderStatus.Preparing)) {
+            OrderListRequestBody request = new OrderListRequestBody().setStatus(status);
+            OrderListRawStream pages = new OrderListRawStream(request);
+            OrderListResponse page = pages.attempt();
+            while (page != null) {
+                for (Order order : page.getData().toJavaList(Order.class)) {
+                    try {
+                        if (updateOrder(order, channels, pending)) {
+                            completed++;
+                        }
+                    } catch (RuntimeException e) {
+                        failed++;
+                        log.error("Failed to process WS address for order {}", order.getPlatformOrderId(), e);
+                    }
+                }
+                page = pages.hasNext() ? pages.next() : null;
+            }
+        }
+        log.info("WS address job completed {} orders with {} failures", completed, failed);
+        if (failed > 0) {
+            throw new JobExecutionException("Failed to process " + failed + " WS orders");
+        }
+    }
+
+    boolean updateOrder(Order order, Set<String> channels, Map<String, String> pending) {
+        String id = order.getPlatformOrderId();
+        String channel = order.getLogisticChannelName();
+        String expected = pending.get(id);
+        boolean hasAlternate = StringUtils.isNotBlank(order.getAddress2());
+        if (!channels.contains(channel) || (!hasAlternate && expected == null)) {
+            if (expected != null) {
+                forget(id, pending);
+            }
+            return false;
+        }
+        if (StringUtils.isBlank(id)) {
+            throw new IllegalStateException("Missing Mabang platform order ID");
+        }
+        if (hasAlternate) {
+            String merged = mergeAddress(order.getAddress(), order.getAddress2());
+            String hash = targetHash(channel, merged);
+            // Commit the intent before calling Mabang, including when its response is lost.
+            jdbc.update("INSERT INTO ws_order_address_retry (platform_order_id, target_hash) VALUES (?, ?) " +
+                    "ON DUPLICATE KEY UPDATE target_hash = VALUES(target_hash)", id, hash);
+            pending.put(id, hash);
+            changeAddress(id, merged);
+        } else if (!expected.equals(targetHash(channel, order.getAddress()))) {
+            // A different channel or destination was assigned after this attempt.
+            forget(id, pending);
+            return false;
+        }
+        clearChannel(id);
+        forget(id, pending);
+        return true;
+    }
+
+    private static String targetHash(String channel, String address) {
+        return DigestUtils.sha256Hex(channel + '\u0000' + StringUtils.stripToEmpty(address));
+    }
+
+    private void forget(String id, Map<String, String> pending) {
+        jdbc.update("DELETE FROM ws_order_address_retry WHERE platform_order_id = ?", id);
+        pending.remove(id);
+    }
+
+    void changeAddress(String id, String merged) {
+        rateLimiter.acquire();
+        ChangeOrderRequestBody body = ChangeOrderRequestBody.mergeAlternateAddress(id, merged);
+        ChangeOrderResponse response = new ChangeOrderRequest(body).sendOnce();
+        if (!response.success()) {
+            throw new IllegalStateException("Mabang address change failed: " + response.getMessage());
+        }
+    }
+
+    void clearChannel(String id) {
+        rateLimiter.acquire();
+        if (!new ClearLogisticRequest(new ClearLogisticRequestBody(id)).send().success()) {
+            throw new IllegalStateException("Mabang logistics clear failed");
+        }
+    }
+
+    static String mergeAddress(String address, String alternate) {
+        String primary = StringUtils.stripToEmpty(address);
+        String extra = StringUtils.strip(alternate);
+        if (primary.isEmpty()) {
+            return extra;
+        }
+        if (primary.equals(extra) || primary.endsWith(" " + extra)) {
+            return address;
+        }
+        return primary + " " + extra;
+    }
+}

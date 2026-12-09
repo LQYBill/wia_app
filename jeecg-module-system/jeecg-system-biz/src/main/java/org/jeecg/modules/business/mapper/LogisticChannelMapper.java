@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 public interface LogisticChannelMapper extends BaseMapper<LogisticChannel> {
 
     List<LogisticChannel> getAll();
+    List<String> listWsChannelNames();
 
     List<LogisticChannel> listAvailableByCountryCode(@Param("countryCode") String countryCode);
 

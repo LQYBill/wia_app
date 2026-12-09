@@ -18,6 +18,7 @@ public class ChangeOrderRequestBody implements RequestBody {
     private String platformOrderId;
     private String orderStatus;
     private String remark;
+    private String street1;
 
     private HashSet<Triple<String, String, Integer>> oldSkuData;
 
@@ -38,6 +39,13 @@ public class ChangeOrderRequestBody implements RequestBody {
     }
 
     public ChangeOrderRequestBody() {
+    }
+
+    public static ChangeOrderRequestBody mergeAlternateAddress(String platformOrderId, String street1) {
+        ChangeOrderRequestBody body = new ChangeOrderRequestBody();
+        body.platformOrderId = platformOrderId;
+        body.street1 = street1;
+        return body;
     }
 
     public static ChangeOrderRequestBody buildChangeOrderRequestBody(String platformOrderId, String orderStatus,
@@ -73,6 +81,11 @@ public class ChangeOrderRequestBody implements RequestBody {
     public JSONObject parameters() {
         JSONObject json = new JSONObject();
         putNonNull(json, "platformOrderId", platformOrderId);
+        if (street1 != null) {
+            json.put("street1", street1);
+            json.put("street2", "");
+            return json;
+        }
         putNonNull(json, "orderStatus", orderStatus);
         putNonNull(json, "remark", remark);
         JSONArray stockDataArray = new JSONArray();
