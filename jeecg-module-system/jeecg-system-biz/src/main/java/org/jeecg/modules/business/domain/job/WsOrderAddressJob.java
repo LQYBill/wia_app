@@ -7,6 +7,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.jeecg.modules.business.domain.api.mabang.dochangeorder.*;
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.*;
 import org.jeecg.modules.business.mapper.LogisticChannelMapper;
+import org.jeecg.modules.business.service.EmailService;
 import org.quartz.DisallowConcurrentExecution;
 import org.quartz.Job;
 import org.quartz.JobExecutionContext;
@@ -15,7 +16,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 
+import javax.mail.MessagingException;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -28,10 +33,41 @@ public class WsOrderAddressJob implements Job {
     private LogisticChannelMapper channelMapper;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private EmailService emailService;
     private final RateLimiter rateLimiter = RateLimiter.create(5);
 
     @Override
     public void execute(JobExecutionContext context) throws JobExecutionException {
+        Set<String> modified = new LinkedHashSet<>();
+        JobExecutionException failure = null;
+        try {
+            processOrders(modified);
+        } catch (JobExecutionException e) {
+            failure = e;
+        } catch (RuntimeException e) {
+            failure = new JobExecutionException(e);
+        }
+
+        Map<String, Object> model = new HashMap<>();
+        model.put("orders", modified);
+        model.put("failed", failure != null);
+        model.put("time", ZonedDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")));
+        String subject = String.format("威狮订单任务%s，本次修改 %d 单", failure == null ? "完成" : "异常", modified.size());
+        try {
+            emailService.newSendSimpleMessage("service@wia-sourcing.com", subject, "wsOrderAddress.ftl", model);
+        } catch (MessagingException | RuntimeException e) {
+            if (failure == null) {
+                throw new JobExecutionException("Failed to send WS order summary", e);
+            }
+            failure.addSuppressed(e);
+        }
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    private void processOrders(Set<String> modified) throws JobExecutionException {
         Set<String> channels = new HashSet<>(channelMapper.listWsChannelNames());
         Map<String, String> pending = new HashMap<>();
         jdbc.query("SELECT platform_order_id, target_hash FROM ws_order_address_retry",
@@ -49,7 +85,7 @@ public class WsOrderAddressJob implements Job {
             while (page != null) {
                 for (Order order : page.getData().toJavaList(Order.class)) {
                     try {
-                        if (updateOrder(order, channels, pending)) {
+                        if (updateOrder(order, channels, pending, modified)) {
                             completed++;
                         }
                     } catch (RuntimeException e) {
@@ -66,7 +102,7 @@ public class WsOrderAddressJob implements Job {
         }
     }
 
-    boolean updateOrder(Order order, Set<String> channels, Map<String, String> pending) {
+    boolean updateOrder(Order order, Set<String> channels, Map<String, String> pending, Set<String> modified) {
         String id = order.getPlatformOrderId();
         String channel = order.getLogisticChannelName();
         String expected = pending.get(id);
@@ -88,12 +124,14 @@ public class WsOrderAddressJob implements Job {
                     "ON DUPLICATE KEY UPDATE target_hash = VALUES(target_hash)", id, hash);
             pending.put(id, hash);
             changeAddress(id, merged);
+            modified.add(id);
         } else if (!expected.equals(targetHash(channel, order.getAddress()))) {
             // A different channel or destination was assigned after this attempt.
             forget(id, pending);
             return false;
         }
         clearChannel(id);
+        modified.add(id);
         forget(id, pending);
         return true;
     }

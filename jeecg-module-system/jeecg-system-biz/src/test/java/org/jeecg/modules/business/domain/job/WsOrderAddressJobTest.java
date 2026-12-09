@@ -3,12 +3,16 @@ package org.jeecg.modules.business.domain.job;
 import com.alibaba.fastjson.JSONObject;
 import org.jeecg.modules.business.domain.api.mabang.dochangeorder.ChangeOrderRequestBody;
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.Order;
+import org.jeecg.modules.business.mapper.LogisticChannelMapper;
+import org.jeecg.modules.business.service.EmailService;
 import org.junit.jupiter.api.Test;
+import org.quartz.JobExecutionException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -19,6 +23,26 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.*;
 
 class WsOrderAddressJobTest {
+    @Test
+    void sendsOneSummaryForEachEmptyOrInterruptedRun() throws Exception {
+        WsOrderAddressJob job = new WsOrderAddressJob();
+        LogisticChannelMapper channels = mock(LogisticChannelMapper.class);
+        EmailService mail = mock(EmailService.class);
+        ReflectionTestUtils.setField(job, "channelMapper", channels);
+        ReflectionTestUtils.setField(job, "jdbc", mock(JdbcTemplate.class));
+        ReflectionTestUtils.setField(job, "emailService", mail);
+        when(channels.listWsChannelNames()).thenReturn(Collections.emptyList()).thenThrow(new IllegalStateException());
+
+        job.execute(null);
+        assertThrows(JobExecutionException.class, () -> job.execute(null));
+        for (boolean failed : new boolean[]{false, true}) {
+            verify(mail).newSendSimpleMessage(eq("service@wia-sourcing.com"), contains(failed ? "异常" : "完成"),
+                    eq("wsOrderAddress.ftl"), argThat(model -> Collections.emptySet().equals(model.get("orders"))
+                            && Boolean.valueOf(failed).equals(model.get("failed"))));
+        }
+        verifyNoMoreInteractions(mail);
+    }
+
     @Test
     void retryAfterFailedChannelClearPreservesAddress() {
         String merged = WsOrderAddressJob.mergeAddress(" 10 Main St ", " Apt 4 ");
@@ -56,7 +80,9 @@ class WsOrderAddressJobTest {
         order.setAddress2("Apt 4");
         doNothing().when(first).changeAddress("100", "Main St Apt 4");
         doThrow(new IllegalStateException()).when(first).clearChannel("100");
-        assertThrows(IllegalStateException.class, () -> first.updateOrder(order, channels, pending));
+        Set<String> firstChanges = new LinkedHashSet<>();
+        assertThrows(IllegalStateException.class, () -> first.updateOrder(order, channels, pending, firstChanges));
+        assertEquals(Collections.singleton("100"), firstChanges);
         verify(db).update(startsWith("INSERT"), eq("100"), eq(pending.get("100")));
         verify(first).changeAddress("100", "Main St Apt 4");
         verify(db, never()).update(startsWith("DELETE"), eq("100"));
@@ -66,11 +92,13 @@ class WsOrderAddressJobTest {
         doNothing().when(next).clearChannel("100");
         order.setAddress2("");
         Map<String, String> reloaded = new HashMap<>(pending);
-        assertTrue(next.updateOrder(order, channels, reloaded));
+        Set<String> retryChanges = new LinkedHashSet<>();
+        assertTrue(next.updateOrder(order, channels, reloaded, retryChanges));
+        assertEquals(Collections.singleton("100"), retryChanges);
         verify(next, never()).changeAddress(anyString(), anyString());
         verify(next).clearChannel("100");
         verify(db).update(startsWith("DELETE"), eq("100"));
-        assertFalse(next.updateOrder(order, channels, reloaded));
+        assertFalse(next.updateOrder(order, channels, reloaded, retryChanges));
         verify(next, times(1)).clearChannel("100");
     }
 }
