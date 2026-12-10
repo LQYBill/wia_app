@@ -4,7 +4,7 @@ import com.alibaba.fastjson.JSONObject;
 import org.jeecg.modules.business.domain.api.mabang.dochangeorder.ChangeOrderRequestBody;
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.Order;
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderStatus;
-import org.jeecg.modules.business.mapper.LogisticChannelMapper;
+import org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderListRawStream;
 import org.jeecg.modules.business.service.EmailService;
 import org.junit.jupiter.api.Test;
 import org.quartz.JobExecutionException;
@@ -13,8 +13,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Collections;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.List;
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderListRequestBody;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -30,34 +28,26 @@ import static org.mockito.Mockito.*;
 
 class WsOrderAddressJobTest {
     @Test
-    void searchesBothStatusesOverTheSameFiveDayWindow() {
-        LocalDateTime end = LocalDateTime.of(2027, 1, 2, 14, 23, 45);
+    void searchesBothStatusesByCreationTimeOverTheLast24Hours() {
+        LocalDateTime end = LocalDateTime.of(2027, 1, 1, 14, 23, 45);
         for (OrderStatus status : Arrays.asList(OrderStatus.Pending, OrderStatus.Preparing)) {
-            List<OrderListRequestBody> requests = WsOrderAddressJob.recentOrders(status, end);
-            assertEquals(5, requests.size());
-            DateTimeFormatter format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-            LocalDateTime expectedStart = end.minusDays(5);
-            for (OrderListRequestBody request : requests) {
-                JSONObject params = request.parameters();
-                assertEquals(status.getCode(), params.getString("status"));
-                assertEquals(expectedStart.format(format), params.getString("updateTimeStart"));
-                LocalDateTime until = LocalDateTime.parse(params.getString("updateTimeEnd"), format);
-                assertFalse(until.isAfter(expectedStart.plusDays(1)));
-                expectedStart = until.plusSeconds(1);
-            }
-            assertEquals(end.plusSeconds(1), expectedStart);
+            JSONObject params = WsOrderAddressJob.recentOrders(status, end).parameters();
+            assertEquals(status.getCode(), params.getString("status"));
+            assertEquals("2026-12-31 14:23:45", params.getString("createDateStart"));
+            assertEquals("2027-01-01 14:23:45", params.getString("createDateEnd"));
+            assertFalse(params.containsKey("updateTimeStart"));
+            assertFalse(params.containsKey("platformOrderIds"));
         }
     }
 
     @Test
     void skipsSummaryWhenNoOrderWasModifiedAndStillReportsJobFailure() throws Exception {
-        WsOrderAddressJob job = new WsOrderAddressJob();
-        LogisticChannelMapper channels = mock(LogisticChannelMapper.class);
+        WsOrderAddressJob job = spy(new WsOrderAddressJob());
         EmailService mail = mock(EmailService.class);
-        ReflectionTestUtils.setField(job, "channelMapper", channels);
         ReflectionTestUtils.setField(job, "jdbc", mock(JdbcTemplate.class));
         ReflectionTestUtils.setField(job, "emailService", mail);
-        when(channels.listWsChannelNames()).thenReturn(Collections.emptyList()).thenThrow(new IllegalStateException());
+        OrderListRawStream empty = mock(OrderListRawStream.class);
+        doReturn(empty, empty).doThrow(new IllegalStateException()).when(job).orderPages(any(OrderListRequestBody.class));
 
         job.execute(null);
         assertThrows(JobExecutionException.class, () -> job.execute(null));
@@ -88,21 +78,45 @@ class WsOrderAddressJobTest {
     }
 
     @Test
+    void mergesAddressWithoutAChannelOrChannelRetry() {
+        WsOrderAddressJob job = spy(new WsOrderAddressJob());
+        JdbcTemplate db = mock(JdbcTemplate.class);
+        ReflectionTestUtils.setField(job, "jdbc", db);
+        Order order = new Order();
+        order.setPlatformOrderId("101");
+        order.setAddress("Main St");
+        Map<String, String> pending = new HashMap<>();
+        Set<String> modified = new LinkedHashSet<>();
+        doNothing().when(job).changeAddress("101", "Main St Apt 4");
+        for (String channel : Arrays.asList(null, "", "  ")) {
+            order.setLogisticChannelName(channel);
+            order.setAddress2("Apt 4");
+            modified.clear();
+            assertTrue(job.updateOrder(order, pending, modified));
+            assertEquals(Collections.singleton("101"), modified);
+            order.setAddress2("");
+            assertFalse(job.updateOrder(order, pending, modified));
+        }
+        verify(job, times(3)).changeAddress("101", "Main St Apt 4");
+        verify(job, never()).clearChannel(anyString());
+        verifyNoMoreInteractions(db);
+    }
+
+    @Test
     void resumesOnlyTheFailedChannelClearWithAnEmptyAlternate() {
         JdbcTemplate db = mock(JdbcTemplate.class);
         WsOrderAddressJob first = spy(new WsOrderAddressJob());
         ReflectionTestUtils.setField(first, "jdbc", db);
         Map<String, String> pending = new HashMap<>();
-        Set<String> channels = Collections.singleton("WS1");
         Order order = new Order();
         order.setPlatformOrderId("100");
-        order.setLogisticChannelName("WS1");
+        order.setLogisticChannelName("Other carrier");
         order.setAddress("Main St Apt 4");
         order.setAddress2("Apt 4");
         doNothing().when(first).changeAddress("100", "Main St Apt 4");
         doThrow(new IllegalStateException()).when(first).clearChannel("100");
         Set<String> firstChanges = new LinkedHashSet<>();
-        assertThrows(IllegalStateException.class, () -> first.updateOrder(order, channels, pending, firstChanges));
+        assertThrows(IllegalStateException.class, () -> first.updateOrder(order, pending, firstChanges));
         assertEquals(Collections.singleton("100"), firstChanges);
         verify(db).update(startsWith("INSERT"), eq("100"), eq(pending.get("100")));
         verify(first).changeAddress("100", "Main St Apt 4");
@@ -114,12 +128,12 @@ class WsOrderAddressJobTest {
         order.setAddress2("");
         Map<String, String> reloaded = new HashMap<>(pending);
         Set<String> retryChanges = new LinkedHashSet<>();
-        assertTrue(next.updateOrder(order, channels, reloaded, retryChanges));
+        assertTrue(next.updateOrder(order, reloaded, retryChanges));
         assertEquals(Collections.singleton("100"), retryChanges);
         verify(next, never()).changeAddress(anyString(), anyString());
         verify(next).clearChannel("100");
         verify(db).update(startsWith("DELETE"), eq("100"));
-        assertFalse(next.updateOrder(order, channels, reloaded, retryChanges));
+        assertFalse(next.updateOrder(order, reloaded, retryChanges));
         verify(next, times(1)).clearChannel("100");
     }
 }
