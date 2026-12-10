@@ -7,6 +7,7 @@ import org.jeecg.modules.business.domain.api.mabang.Response;
 
 @Getter
 public class ChangeOrderResponse extends Response {
+    private final String responseCode;
     private final String message;
     /**
      * Erp order number
@@ -15,8 +16,9 @@ public class ChangeOrderResponse extends Response {
     private final String platformOrderId;
 
 
-    private ChangeOrderResponse(Code status, String message, String orderId, String platformOrderId) {
+    private ChangeOrderResponse(Code status, String responseCode, String message, String orderId, String platformOrderId) {
         super(status);
+        this.responseCode = responseCode;
         this.message = message;
         this.orderId = orderId;
         this.platformOrderId = platformOrderId;
@@ -30,9 +32,9 @@ public class ChangeOrderResponse extends Response {
             JSONObject data = jsonObject.getJSONObject("data");
             String orderId = data.getString("orderId");
             String platformOrderId = data.getString("platformOrderId");
-            return new ChangeOrderResponse(Code.SUCCESS, message, orderId, platformOrderId);
+            return new ChangeOrderResponse(Code.SUCCESS, code, message, orderId, platformOrderId);
         } else {
-            return new ChangeOrderResponse(Code.ERROR, message, null, null);
+            return new ChangeOrderResponse(Code.ERROR, code, message, null, null);
         }
     }
 

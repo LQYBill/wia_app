@@ -48,13 +48,9 @@ public abstract class Request {
     /** Interactive quotation requests use a single bounded HTTP attempt. */
     protected ResponseEntity<String> rawSend(int maxAttempts) {
         int attempts = 0;
-        HttpHeaders headers = new HttpHeaders();
-        headers.add(HttpHeaders.CONTENT_TYPE, "application/json");
-
         String bodyString = generateJsonBodyString(body);
         log.info("JSON SENT : " + bodyString);
-        String signature = authorization(bodyString);
-        headers.add("Authorization", signature);
+        HttpHeaders headers = signedHeaders(bodyString);
         while (attempts++ < maxAttempts){
             try {
                 return RestUtil.request(URL, METHOD, headers, null, bodyString, String.class);
@@ -65,6 +61,18 @@ public abstract class Request {
         return null;
     }
 
+    /** A single HTTP attempt that lets the caller inspect transport failures. */
+    protected ResponseEntity<String> rawSendOnce() {
+        String bodyString = generateJsonBodyString(body);
+        return RestUtil.request(URL, METHOD, signedHeaders(bodyString), null, bodyString, String.class);
+    }
+
+    private HttpHeaders signedHeaders(String bodyString) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.CONTENT_TYPE, "application/json");
+        headers.add("Authorization", authorization(bodyString));
+        return headers;
+    }
 
     public abstract Response send();
 

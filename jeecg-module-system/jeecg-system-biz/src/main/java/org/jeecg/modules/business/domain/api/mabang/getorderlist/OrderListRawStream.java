@@ -3,6 +3,7 @@ package org.jeecg.modules.business.domain.api.mabang.getorderlist;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.NoSuchElementException;
+import java.util.function.Function;
 
 /**
  * This stream control reception of the response of the mabang order list API
@@ -13,6 +14,7 @@ public class OrderListRawStream implements NetworkDataStream<OrderListResponse> 
      * Instance's current request.
      */
     private final OrderListRequestBody toSend;
+    private final Function<OrderListRequestBody, OrderListResponse> fetchPage;
     /**
      * Response of last request.
      */
@@ -21,7 +23,13 @@ public class OrderListRawStream implements NetworkDataStream<OrderListResponse> 
     private boolean began;
 
     public OrderListRawStream(OrderListRequestBody firstBody) {
+        this(firstBody, body -> new OrderListRequest(body).send());
+    }
+
+    public OrderListRawStream(OrderListRequestBody firstBody,
+                              Function<OrderListRequestBody, OrderListResponse> fetchPage) {
         this.toSend = firstBody;
+        this.fetchPage = fetchPage;
         this.currentResponse = null;
         began = false;
     }
@@ -29,7 +37,7 @@ public class OrderListRawStream implements NetworkDataStream<OrderListResponse> 
     @Override
     public OrderListResponse attempt() {
         log.info("Begin the first request");
-        this.currentResponse = new OrderListRequest(toSend).send();
+        this.currentResponse = fetchPage.apply(toSend);
         if (currentResponse.getDataCount() == 0) {
             return null;
         }
@@ -72,7 +80,7 @@ public class OrderListRawStream implements NetworkDataStream<OrderListResponse> 
             throw new NoSuchElementException();
 
         log.info("Sending request for page {}.", toSend.getPage());
-        this.currentResponse = new OrderListRequest(toSend).send();
+        this.currentResponse = fetchPage.apply(toSend);
         toSend.setCursor(currentResponse.getNextCursor());
         toSend.nextPage();
         return this.currentResponse;

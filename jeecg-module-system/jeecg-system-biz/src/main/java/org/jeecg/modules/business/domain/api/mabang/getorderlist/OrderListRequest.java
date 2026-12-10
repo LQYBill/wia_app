@@ -25,6 +25,9 @@ public class OrderListRequest extends Request {
         super(body);
     }
 
+    public OrderListResponse sendOnce() {
+        return OrderListResponse.parse(JSON.parseObject(rawSendOnce().getBody()));
+    }
 
     @Override
     public OrderListResponse send() {

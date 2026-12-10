@@ -1,7 +1,6 @@
 package org.jeecg.modules.business.domain.api.mabang.dochangeorder;
 
 import org.jeecg.modules.business.domain.api.mabang.Request;
-import org.springframework.http.ResponseEntity;
 
 public class ChangeOrderRequest extends Request {
     public ChangeOrderRequest(ChangeOrderRequestBody body) {
@@ -15,10 +14,6 @@ public class ChangeOrderRequest extends Request {
     }
 
     public ChangeOrderResponse sendOnce() {
-        ResponseEntity<String> response = rawSend(1);
-        if (response == null) {
-            throw new IllegalStateException("No response to Mabang order change");
-        }
-        return ChangeOrderResponse.parse(response.getBody());
+        return ChangeOrderResponse.parse(rawSendOnce().getBody());
     }
 }

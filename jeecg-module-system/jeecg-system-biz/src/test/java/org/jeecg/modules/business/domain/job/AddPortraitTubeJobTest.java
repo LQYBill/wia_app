@@ -1,13 +1,28 @@
 package org.jeecg.modules.business.domain.job;
 
-import org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderItem;
-import org.junit.jupiter.api.Test;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.alibaba.fastjson.JSON;
 import org.apache.commons.lang3.tuple.Pair;
+import org.jeecg.modules.business.domain.api.mabang.dochangeorder.ChangeOrderRequestBody;
+import org.jeecg.modules.business.domain.api.mabang.dochangeorder.ChangeOrderResponse;
+import org.jeecg.modules.business.domain.api.mabang.getorderlist.Order;
+import org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderItem;
+import org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderListRequestBody;
+import org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderListResponse;
+import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.client.ResourceAccessException;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -218,6 +233,153 @@ public class AddPortraitTubeJobTest {
         OrderItem obsolete = item("JJ25AB00-WIA", 4);
         obsolete.setStatus("4");
         assertTrue(findTubes(obsolete).getRight().isEmpty());
+    }
+
+    @Test
+    void rateLimitedLookupRetriesTheSamePageBeforeAdvancing() {
+        List<String> requestedCursors = new ArrayList<>();
+        AddPortraitTubeJob job = new AddPortraitTubeJob() {
+            @Override
+            OrderListResponse sendOrderPage(OrderListRequestBody page) {
+                requestedCursors.add(page.parameters().getString("cursor"));
+                if (requestedCursors.size() == 1) {
+                    return parseOrderPage("{\"code\":200,\"data\":{\"total\":2,\"hasNext\":true,"
+                            + "\"nextCursor\":\"page-2\",\"data\":[{\"platformOrderId\":\"first\"}]}}");
+                }
+                if (requestedCursors.size() == 2) {
+                    return parseOrderPage("{\"code\":429,\"message\":\"Rate exceeded\"}");
+                }
+                return parseOrderPage("{\"code\":200,\"data\":{\"total\":2,\"hasNext\":false,"
+                        + "\"nextCursor\":\"\",\"data\":[{\"platformOrderId\":\"second\"}]}}");
+            }
+
+            @Override
+            void awaitRequestSlot() {
+                // Skip real rate-limit waits in this test.
+            }
+        };
+
+        assertEquals(2, job.fetchOrders(List.of("first", "second")).size());
+        assertEquals(List.of("", "page-2", "page-2"), requestedCursors);
+    }
+
+    @Test
+    void rateLimitedWriteRetriesAndTakesAnotherRequestSlot() {
+        TestJob job = new TestJob();
+        job.responses.add(() -> ChangeOrderResponse.parse("{\"code\":0,\"message\":\"Too Many Attempts.\"}"));
+        job.responses.add(this::successResponse);
+
+        assertTrue(job.updateTubes(job.buildTubeChange(order(item("JJ2502-TEST", 1)))));
+        assertEquals(2, job.sent.size());
+        assertEquals(2, job.requestSlots);
+        assertEquals(0, job.lookups);
+        assertEquals(job.sent.get(0), job.sent.get(1));
+    }
+
+    @Test
+    void lostWriteResponseDoesNotAddTubesAgainWhenReadbackIsCorrect() {
+        TestJob job = new TestJob();
+        job.responses.add(this::timeoutResponse);
+        job.latestOrder = order(item("JJ2502-TEST", 1), item("PJ95430040-WIA", 1));
+
+        assertTrue(job.updateTubes(job.buildTubeChange(order(item("JJ2502-TEST", 1)))));
+        assertEquals(1, job.lookups);
+        assertEquals(1, job.sent.size());
+    }
+
+    @Test
+    void lostWriteResponseRecalculatesTheChangeFromAnUpdatedOrder() {
+        TestJob job = new TestJob();
+        job.responses.add(this::timeoutResponse);
+        job.responses.add(this::successResponse);
+        job.latestOrder = order(item("JJ2502-TEST", 4), item("PJ95430040-WIA", 1));
+
+        assertTrue(job.updateTubes(job.buildTubeChange(order(item("JJ2502-TEST", 1)))));
+        assertEquals(1, job.lookups);
+        assertEquals(2, job.sent.size());
+        assertEquals(job.buildTubeChange(job.latestOrder).parameters(), job.sent.get(1).parameters());
+    }
+
+    @Test
+    void permanentRejectionLogsTheOrderAndMabangReasonWithoutRetrying() {
+        TestJob job = new TestJob();
+        job.responses.add(() -> ChangeOrderResponse.parse("{\"code\":0,\"message\":\"Warehouse SKU unavailable\"}"));
+        Logger logger = (Logger) LoggerFactory.getLogger(AddPortraitTubeJob.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            assertFalse(job.updateTubes(job.buildTubeChange(order(item("JJ2502-TEST", 1)))));
+            assertEquals(1, job.sent.size());
+            assertTrue(logs.list.stream().anyMatch(event -> event.getFormattedMessage()
+                    .contains("order test-order (attempt 1): code 0: Warehouse SKU unavailable")));
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
+    }
+
+    @Test
+    void retryStopsAfterThreeRateLimitedAttempts() {
+        TestJob job = new TestJob();
+        for (int attempt = 0; attempt < 3; attempt++) {
+            job.responses.add(() -> ChangeOrderResponse.parse("{\"code\":429,\"message\":\"Rate exceeded\"}"));
+        }
+
+        assertFalse(job.updateTubes(job.buildTubeChange(order(item("JJ2502-TEST", 1)))));
+        assertEquals(3, job.sent.size());
+        assertEquals(3, job.requestSlots);
+    }
+
+    private Order order(OrderItem... items) {
+        Order order = new Order();
+        order.setPlatformOrderId("test-order");
+        order.setStatus("2");
+        order.setOrderItems(Arrays.asList(items));
+        return order;
+    }
+
+    private ChangeOrderResponse successResponse() {
+        return ChangeOrderResponse.parse("{\"code\":200,\"data\":{\"platformOrderId\":\"test-order\"}}");
+    }
+
+    private ChangeOrderResponse timeoutResponse() {
+        throw new ResourceAccessException("Read timed out");
+    }
+
+    private static OrderListResponse parseOrderPage(String json) {
+        return OrderListResponse.parse(JSON.parseObject(json));
+    }
+
+    private static class TestJob extends AddPortraitTubeJob {
+        private final Deque<Supplier<ChangeOrderResponse>> responses = new ArrayDeque<>();
+        private final List<ChangeOrderRequestBody> sent = new ArrayList<>();
+        private Order latestOrder;
+        private int lookups;
+        private int requestSlots;
+
+        @Override
+        ChangeOrderResponse sendTubeChange(ChangeOrderRequestBody change) {
+            sent.add(change);
+            return responses.remove().get();
+        }
+
+        @Override
+        List<Order> fetchOrders(List<String> orderIds) {
+            assertEquals(List.of("test-order"), orderIds);
+            lookups++;
+            return List.of(latestOrder);
+        }
+
+        @Override
+        void awaitRequestSlot() {
+            requestSlots++;
+        }
+
+        @Override
+        void pause(long millis) {
+            // No real waiting in tests of retry decisions.
+        }
     }
 
     private OrderItem item(String sku, int quantity) {

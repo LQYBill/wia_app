@@ -57,8 +57,8 @@ public class OrderListResponse extends Response {
         log.debug("Constructing a response by json.");
         String code = json.getString("code");
         String message = json.getString("message");
-        if (code.equals(Code.ERROR.value))
-            throw new OrderListRequestErrorException(message);
+        if (!Code.SUCCESS.value.equals(code))
+            throw new OrderListRequestErrorException(code, message);
         JSONObject data = json.getJSONObject("data");
         String hasNext = data.getString("hasNext");
         String nextCursor = data.getString("nextCursor");
