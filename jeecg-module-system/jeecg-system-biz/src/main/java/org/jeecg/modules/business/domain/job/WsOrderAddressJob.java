@@ -1,5 +1,6 @@
 package org.jeecg.modules.business.domain.job;
 
+import com.google.common.collect.Lists;
 import com.google.common.util.concurrent.RateLimiter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.codec.digest.DigestUtils;
@@ -17,9 +18,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 
 import javax.mail.MessagingException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.HashSet;
 import java.util.HashMap;
@@ -78,12 +82,29 @@ public class WsOrderAddressJob implements Job {
             log.info("No WS logistics channels configured");
             return;
         }
-        for (OrderStatus status : Arrays.asList(OrderStatus.Pending, OrderStatus.Preparing)) {
-            OrderListRequestBody request = new OrderListRequestBody().setStatus(status);
+        LocalDateTime end = LocalDateTime.now(ZoneId.of("Asia/Shanghai"));
+        List<OrderListRequestBody> requests = new ArrayList<>();
+        requests.addAll(recentOrders(OrderStatus.Pending, end));
+        requests.addAll(recentOrders(OrderStatus.Preparing, end));
+        // An outstanding retry may be older than the discovery window.
+        Set<String> outstanding = new HashSet<>(pending.keySet());
+        for (List<String> ids : Lists.partition(new ArrayList<>(outstanding), 10)) {
+            requests.add(new OrderListRequestBody().setPlatformOrderIds(ids));
+        }
+        for (OrderListRequestBody request : requests) {
+            boolean byId = request.parameters().containsKey("platformOrderIds");
+            if (byId && outstanding.isEmpty()) {
+                break;
+            }
             OrderListRawStream pages = new OrderListRawStream(request);
             OrderListResponse page = pages.attempt();
             while (page != null) {
                 for (Order order : page.getData().toJavaList(Order.class)) {
+                    boolean unseenRetry = outstanding.remove(order.getPlatformOrderId());
+                    // ID lookup returns all statuses. Raw status 2 covers both pending and preparing.
+                    if (byId && (!unseenRetry || !OrderStatus.Preparing.getCode().equals(order.getStatus()))) {
+                        continue;
+                    }
                     try {
                         if (updateOrder(order, channels, pending, modified)) {
                             completed++;
@@ -100,6 +121,21 @@ public class WsOrderAddressJob implements Job {
         if (failed > 0) {
             throw new JobExecutionException("Failed to process " + failed + " WS orders");
         }
+    }
+
+    static List<OrderListRequestBody> recentOrders(OrderStatus status, LocalDateTime end) {
+        List<OrderListRequestBody> requests = new ArrayList<>();
+        end = end.withNano(0);
+        for (LocalDateTime start = end.minusDays(5); !start.isAfter(end); ) {
+            LocalDateTime until = start.plusDays(1);
+            if (until.isAfter(end)) {
+                until = end;
+            }
+            requests.add(new OrderListRequestBody().setStatus(status).setDatetimeType(DateType.UPDATE)
+                    .setStartDate(start).setEndDate(until));
+            start = until.plusSeconds(1);
+        }
+        return requests;
     }
 
     boolean updateOrder(Order order, Set<String> channels, Map<String, String> pending, Set<String> modified) {

@@ -3,6 +3,7 @@ package org.jeecg.modules.business.domain.job;
 import com.alibaba.fastjson.JSONObject;
 import org.jeecg.modules.business.domain.api.mabang.dochangeorder.ChangeOrderRequestBody;
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.Order;
+import org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderStatus;
 import org.jeecg.modules.business.mapper.LogisticChannelMapper;
 import org.jeecg.modules.business.service.EmailService;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Collections;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderListRequestBody;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -23,6 +29,26 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.*;
 
 class WsOrderAddressJobTest {
+    @Test
+    void searchesBothStatusesOverTheSameFiveDayWindow() {
+        LocalDateTime end = LocalDateTime.of(2027, 1, 2, 14, 23, 45);
+        for (OrderStatus status : Arrays.asList(OrderStatus.Pending, OrderStatus.Preparing)) {
+            List<OrderListRequestBody> requests = WsOrderAddressJob.recentOrders(status, end);
+            assertEquals(5, requests.size());
+            DateTimeFormatter format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+            LocalDateTime expectedStart = end.minusDays(5);
+            for (OrderListRequestBody request : requests) {
+                JSONObject params = request.parameters();
+                assertEquals(status.getCode(), params.getString("status"));
+                assertEquals(expectedStart.format(format), params.getString("updateTimeStart"));
+                LocalDateTime until = LocalDateTime.parse(params.getString("updateTimeEnd"), format);
+                assertFalse(until.isAfter(expectedStart.plusDays(1)));
+                expectedStart = until.plusSeconds(1);
+            }
+            assertEquals(end.plusSeconds(1), expectedStart);
+        }
+    }
+
     @Test
     void sendsOneSummaryForEachEmptyOrInterruptedRun() throws Exception {
         WsOrderAddressJob job = new WsOrderAddressJob();
