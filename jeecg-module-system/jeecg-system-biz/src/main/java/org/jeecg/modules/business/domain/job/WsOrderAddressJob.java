@@ -53,6 +53,13 @@ public class WsOrderAddressJob implements Job {
             failure = new JobExecutionException(e);
         }
 
+        if (modified.isEmpty()) {
+            if (failure != null) {
+                throw failure;
+            }
+            return;
+        }
+
         Map<String, Object> model = new HashMap<>();
         model.put("orders", modified);
         model.put("failed", failure != null);

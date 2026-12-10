@@ -50,7 +50,7 @@ class WsOrderAddressJobTest {
     }
 
     @Test
-    void sendsOneSummaryForEachEmptyOrInterruptedRun() throws Exception {
+    void skipsSummaryWhenNoOrderWasModifiedAndStillReportsJobFailure() throws Exception {
         WsOrderAddressJob job = new WsOrderAddressJob();
         LogisticChannelMapper channels = mock(LogisticChannelMapper.class);
         EmailService mail = mock(EmailService.class);
@@ -61,11 +61,6 @@ class WsOrderAddressJobTest {
 
         job.execute(null);
         assertThrows(JobExecutionException.class, () -> job.execute(null));
-        for (boolean failed : new boolean[]{false, true}) {
-            verify(mail).newSendSimpleMessage(eq("service@wia-sourcing.com"), contains(failed ? "异常" : "完成"),
-                    eq("wsOrderAddress.ftl"), argThat(model -> Collections.emptySet().equals(model.get("orders"))
-                            && Boolean.valueOf(failed).equals(model.get("failed"))));
-        }
         verifyNoMoreInteractions(mail);
     }
 
