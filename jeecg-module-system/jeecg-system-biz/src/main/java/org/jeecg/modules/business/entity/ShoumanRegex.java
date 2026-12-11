@@ -102,6 +102,18 @@ public class ShoumanRegex implements Serializable {
     @ApiModelProperty(value = "是否为月份解析正则式")
     private java.lang.String isMonthRegex;
     /**
+     * 是否为星座解析正则式
+     */
+    @Excel(name = "是否为星座解析正则式", width = 15, dicCode = "yn")
+    @ApiModelProperty(value = "是否为星座解析正则式")
+    private String isZodiacRegex;
+    /**
+     * 是否为爱心颜色解析正则式
+     */
+    @Excel(name = "是否为爱心颜色解析正则式", width = 15, dicCode = "yn")
+    @ApiModelProperty(value = "是否为爱心颜色解析正则式")
+    private String isHeartColorRegex;
+    /**
      * 是否将定制内容转换为单行逗号分隔文字
      */
     @Excel(name = "是否将定制内容转换为单行逗号分隔文字", width = 15, dicCode = "yn")

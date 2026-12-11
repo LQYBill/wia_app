@@ -28,6 +28,8 @@ select sh.erp_code,
        sr.prefix,
        sr.is_size_regex,
        sr.is_month_regex,
+       sr.is_zodiac_regex,
+       sr.is_heart_color_regex,
        sr.is_comma_separated,
        sr.is_in_inches,
        sr.use_on_buyer_message

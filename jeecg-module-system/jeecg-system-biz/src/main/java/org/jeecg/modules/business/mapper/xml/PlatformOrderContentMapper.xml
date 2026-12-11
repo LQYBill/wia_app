@@ -441,6 +441,8 @@
                sr.prefix,
                sr.is_size_regex,
                sr.is_month_regex,
+               sr.is_zodiac_regex,
+               sr.is_heart_color_regex,
                sr.is_comma_separated,
                sr.is_in_inches,
                sr.use_on_buyer_message
@@ -496,6 +498,8 @@
                 <result property="prefix" column="prefix" javaType="string"/>
                 <result property="isSizeRegex" column="is_size_regex" javaType="string"/>
                 <result property="isMonthRegex" column="is_month_regex" javaType="string"/>
+                <result property="isZodiacRegex" column="is_zodiac_regex" javaType="string"/>
+                <result property="isHeartColorRegex" column="is_heart_color_regex" javaType="string"/>
                 <result property="isCommaSeparated" column="is_comma_separated" javaType="string"/>
                 <result property="isInInches" column="is_in_inches" javaType="string"/>
                 <result property="useOnBuyerMessage" column="use_on_buyer_message" javaType="string"/>
@@ -537,6 +541,8 @@
                sr.prefix,
                sr.is_size_regex,
                sr.is_month_regex,
+               sr.is_zodiac_regex,
+               sr.is_heart_color_regex,
                sr.is_comma_separated,
                sr.is_in_inches,
                sr.use_on_buyer_message

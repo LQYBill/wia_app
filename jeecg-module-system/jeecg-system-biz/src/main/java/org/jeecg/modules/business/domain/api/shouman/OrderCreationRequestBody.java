@@ -373,6 +373,14 @@ public class OrderCreationRequestBody implements RequestBody {
             }
             return "";
         }
+        if (isEnabled(regex.getIsZodiacRegex())) {
+            ZodiacSign zodiacSign = ZodiacSign.getByName(content);
+            return zodiacSign == null ? "" : zodiacSign.getChinese();
+        }
+        if (isEnabled(regex.getIsHeartColorRegex())) {
+            HeartColor heartColor = HeartColor.getByName(content);
+            return heartColor == null ? "" : heartColor.getChinese();
+        }
         if (isEnabled(regex.getIsInInches())) {
             return convertInchRangeToCentimeters(content);
         }
