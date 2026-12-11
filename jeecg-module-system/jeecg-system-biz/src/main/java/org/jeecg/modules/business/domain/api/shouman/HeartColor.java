@@ -2,6 +2,8 @@ package org.jeecg.modules.business.domain.api.shouman;
 
 import lombok.Getter;
 
+import java.util.Locale;
+
 @Getter
 public enum HeartColor {
 
@@ -29,9 +31,14 @@ public enum HeartColor {
         if (name == null) {
             return null;
         }
+        String normalizedName = name.toLowerCase(Locale.ROOT);
         for (HeartColor heart : values()) {
-            if (name.contains(heart.chinese) || name.contains(heart.english) || name.contains(heart.french)
-                    || name.contains(heart.german) || name.contains(heart.italian) || name.contains(heart.spanish)) {
+            if (normalizedName.contains(heart.chinese)
+                    || normalizedName.contains(heart.english.toLowerCase(Locale.ROOT))
+                    || normalizedName.contains(heart.french.toLowerCase(Locale.ROOT))
+                    || normalizedName.contains(heart.german.toLowerCase(Locale.ROOT))
+                    || normalizedName.contains(heart.italian.toLowerCase(Locale.ROOT))
+                    || normalizedName.contains(heart.spanish.toLowerCase(Locale.ROOT))) {
                 return heart;
             }
         }
