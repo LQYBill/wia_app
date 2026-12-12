@@ -56,6 +56,38 @@ class AutoPurchasePreparationServiceTest {
         assertThrows(IllegalStateException.class, () -> AutoPurchasePreparationService.shortages(
                 Collections.singletonList(sku), Collections.singletonMap("sku", 12), Collections.emptyMap()));
     }
+    @Test void loadsLiveStockOnlyForSkusWithUnshippedDemand() throws Exception {
+        setup();
+        Sku noDemand = new Sku();
+        noDemand.setId("no-demand");
+        noDemand.setErpCode("NO-STOCK");
+        when(runs.eligibleSkus("client")).thenReturn(Arrays.asList(sku, noDemand));
+        SkuOrderPage required = new SkuOrderPage();
+        required.setId("sku");
+        required.setQtyInOrdersNotShipped(12);
+        SkuOrderPage noDemandRow = new SkuOrderPage();
+        noDemandRow.setId("no-demand");
+        noDemandRow.setQtyInOrdersNotShipped(0);
+        when(skus.getInventoryByClientCode("A")).thenReturn(Arrays.asList(required, noDemandRow));
+        AutoPurchasePreparationService service = spy(service());
+
+        assertNotNull(service.prepare(client, "2026-11-17", "a@example.com", false, "buyer"));
+
+        verify(service).loadStock(Collections.singletonList(sku));
+        verify(purchases).addAutomaticPurchase(eq(client), argThat(items ->
+                items.size() == 1 && items.get(0).getQuantity() == 7));
+    }
+    @Test void skipsStockLookupAndPurchaseWhenThereIsNoUnshippedDemand() throws Exception {
+        when(runs.lockClient("client")).thenReturn("client");
+        when(runs.eligibleSkus("client")).thenReturn(Collections.singletonList(sku));
+        when(skus.getInventoryByClientCode("A")).thenReturn(Collections.emptyList());
+        AutoPurchasePreparationService service = spy(service());
+
+        assertNull(service.prepare(client, "2026-11-17", "a@example.com", false, "buyer"));
+
+        verify(service, never()).loadStock(anyList());
+        verifyNoInteractions(purchases);
+    }
     @Test void storesInvoiceAndMarksPaidOnlyWhenEnabled() throws Exception {
         setup();
         AutoPurchaseRun result = service().prepare(client, "2026-11-17", "a@example.com", true, "buyer");

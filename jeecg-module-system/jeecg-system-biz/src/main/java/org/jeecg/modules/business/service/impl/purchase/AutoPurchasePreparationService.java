@@ -31,7 +31,11 @@ public class AutoPurchasePreparationService {
         if (eligible.isEmpty()) return null;
         Map<String, Integer> demand = skus.getInventoryByClientCode(client.getInternalCode()).stream()
                 .collect(Collectors.toMap(SkuOrderPage::getId, row -> row.getQtyInOrdersNotShipped() == null ? 0 : row.getQtyInOrdersNotShipped()));
-        List<SkuQuantity> items = shortages(eligible, demand, loadStock(eligible));
+        List<Sku> required = eligible.stream()
+                .filter(sku -> demand.getOrDefault(sku.getId(), 0) > 0)
+                .collect(Collectors.toList());
+        if (required.isEmpty()) return null;
+        List<SkuQuantity> items = shortages(required, demand, loadStock(required));
         if (items.isEmpty()) return null;
         AutoPurchaseRun run = new AutoPurchaseRun();
         run.setId(UUID.randomUUID().toString());
