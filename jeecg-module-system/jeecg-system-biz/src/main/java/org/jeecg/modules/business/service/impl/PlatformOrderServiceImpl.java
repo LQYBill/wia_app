@@ -422,6 +422,11 @@ public class PlatformOrderServiceImpl extends ServiceImpl<PlatformOrderMapper, P
     }
 
     @Override
+    public int markCustomsClearedOrdersReadyForShopifySync(List<String> shopCodes) {
+        return platformOrderMap.markCustomsClearedOrdersReadyForShopifySync(shopCodes);
+    }
+
+    @Override
     public List<PlatformOrderShopSync> fetchOrderInShopsReadyForShopifySync(List<String> shopCodes) {
         return platformOrderMap.fetchOrderInShopsReadyForShopifySync(shopCodes);
     }

@@ -459,6 +459,52 @@
         ;
     </select>
 
+    <sql id="customsClearedTrace">
+        <!-- Some carriers label warehouse arrival and pending clearance as Customs Clearance Completed. -->
+        LOWER(CONCAT_WS(' | ', pt.scan_type, pt.description, pt.description_en, pt.trace_status))
+            NOT REGEXP 'export|outbound|出口|出境'
+        AND (
+            LOWER(CONCAT_WS(' | ', pt.scan_type, pt.description, pt.description_en, pt.trace_status))
+                REGEXP '(^|[^a-z])(released from import customs|customs cleared|import customs clearance completed?)([^a-z]|$)'
+            OR LOWER(CONCAT_WS(' | ', pt.description, pt.description_en))
+                REGEXP '(^|[^a-z])(released from customs|customs? clearance completed|leaving customs|departed from customs)([^a-z]|$)|海关已经放行|清关完成'
+        )
+    </sql>
+
+    <update id="markCustomsClearedOrdersReadyForShopifySync">
+        WITH candidates AS (
+            SELECT po.id, po.tracking_number, po.internal_tracking_number
+            FROM platform_order po
+            JOIN shop s ON s.id = po.shop_id
+            WHERE po.ready_for_shopify_sync = 0
+              AND po.erp_status = 3
+              AND po.shopify_synced = 0
+              AND s.erp_code IN
+              <foreach collection="shops" item="shop" open="(" separator="," close=")">
+                  #{shop}
+              </foreach>
+        ), matched_parcels AS (
+            SELECT c.id AS order_id, p.id AS parcel_id
+            FROM candidates c JOIN parcel p ON p.third_bill_code = c.tracking_number
+            WHERE TRIM(c.tracking_number) != ''
+            UNION
+            SELECT c.id, p.id
+            FROM candidates c JOIN parcel p ON p.bill_code = c.internal_tracking_number
+            WHERE TRIM(c.internal_tracking_number) != ''
+        ), cleared_orders AS (
+            SELECT DISTINCT m.order_id
+            FROM matched_parcels m
+            JOIN parcel_trace pt ON pt.parcel_id = m.parcel_id
+            WHERE <include refid="customsClearedTrace"/>
+        )
+        UPDATE cleared_orders co
+        STRAIGHT_JOIN platform_order po ON po.id = co.order_id
+        SET po.ready_for_shopify_sync = 1
+        WHERE po.ready_for_shopify_sync = 0
+          AND po.erp_status = 3
+          AND po.shopify_synced = 0
+    </update>
+
     <select id="fetchOrderInShopsReadyForShopifySync" resultType="org.jeecg.modules.business.entity.PlatformOrderShopSync">
         SELECT po.platform_order_id, COALESCE(po.local_tracking_number, po.tracking_number) as tracking_number,
         s.shopify_prefix, s.shopify_token, po.postcode

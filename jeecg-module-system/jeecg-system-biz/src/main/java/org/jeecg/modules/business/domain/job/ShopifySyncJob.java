@@ -54,6 +54,12 @@ public class ShopifySyncJob implements Job {
             }
         }
 
+        if (shops.isEmpty()) {
+            return;
+        }
+        int marked = platformOrderService.markCustomsClearedOrdersReadyForShopifySync(shops);
+        log.info("Marked {} customs-cleared orders ready for Shopify sync in {}", marked, shops);
+
         ObjectMapper mapper = new ObjectMapper();
         mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         List<PlatformOrderShopSync> ordersReadyForShopifySync = platformOrderService.fetchOrderInShopsReadyForShopifySync(shops);

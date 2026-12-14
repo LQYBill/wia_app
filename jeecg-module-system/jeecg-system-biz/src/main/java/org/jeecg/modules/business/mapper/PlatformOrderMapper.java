@@ -171,6 +171,8 @@ public interface PlatformOrderMapper extends BaseMapper<PlatformOrder> {
             @Param("excludedShops") List<String> excludedShops,
             @Param("excludedTrackingNumbersRegex") String excludedTrackingNumbersRegex);
 
+    int markCustomsClearedOrdersReadyForShopifySync(@Param("shops") List<String> shopCodes);
+
     List<PlatformOrderShopSync> fetchOrderInShopsReadyForShopifySync(@Param("shops") List<String> shopCodes);
     List<PlatformOrderShopSync> fetchOrderInShopsWithoutShopifyNote(@Param("shops") List<String> shopCodes);
     List<PlatformOrder> fetchOrderInShopsReadyForAbnNumberJob(@Param("shops") List<String> shopCodes);

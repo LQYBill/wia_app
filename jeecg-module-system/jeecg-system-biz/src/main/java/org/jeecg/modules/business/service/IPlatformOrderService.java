@@ -153,6 +153,8 @@ public interface IPlatformOrderService extends IService<PlatformOrder> {
     List<String> fetchInvoicedShippedOrdersForArchiving(LocalDateTime startDatetime, LocalDateTime endDatetime,
                                                        List<String> excludedShops, String excludedTrackingNumbersRegex);
 
+    int markCustomsClearedOrdersReadyForShopifySync(List<String> shopCodes);
+
     List<PlatformOrderShopSync> fetchOrderInShopsReadyForShopifySync(List<String> shopCodes);
 
     List<PlatformOrderShopSync> fetchOrderInShopsWithoutShopifyNote(List<String> shopCodes);
