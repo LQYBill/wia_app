@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.jeecg.modules.business.mapper.CNETrackingMapper">
+    <select id="page" resultType="org.jeecg.modules.business.entity.PlatformOrder">
+        SELECT po.id, po.tracking_number, po.internal_tracking_number
+        FROM platform_order po
+        WHERE po.erp_status = '3' AND po.id &gt; #{after}
+          AND (TRIM(po.tracking_number) != '' OR TRIM(po.internal_tracking_number) LIKE '3A5V%')
+          AND EXISTS (
+              SELECT 1 FROM logistic_channel lc
+              JOIN logistic_company company ON company.id = lc.logistic_company_id
+              WHERE lc.zh_name = po.logistic_channel_name
+                AND (company.name LIKE '%CNE%' OR company.name LIKE '%递一%')
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM parcel p JOIN parcel_trace pt ON pt.parcel_id = p.id
+              WHERE p.bill_code = COALESCE(NULLIF(TRIM(po.internal_tracking_number), ''), TRIM(po.tracking_number))
+                AND p.third_bill_code = TRIM(po.tracking_number)
+                AND pt.create_by = 'cne api' AND pt.trace_status = '3'
+          )
+        ORDER BY po.id LIMIT 200
+    </select>
+
+    <!-- Recheck both original values so a concurrent ERP change wins. -->
+    <update id="assignTrackingNumber">
+        UPDATE platform_order
+        SET internal_tracking_number = #{internal}, tracking_number = #{number}
+        WHERE id = #{order.id} AND erp_status = '3'
+          AND tracking_number &lt;=> #{order.trackingNumber}
+          AND internal_tracking_number &lt;=> #{order.internalTrackingNumber}
+          AND (tracking_number IS NULL OR TRIM(tracking_number) = '' OR TRIM(tracking_number) = #{internal})
+          AND (internal_tracking_number IS NULL OR TRIM(internal_tracking_number) = ''
+               OR TRIM(internal_tracking_number) = #{internal})
+    </update>
+</mapper>

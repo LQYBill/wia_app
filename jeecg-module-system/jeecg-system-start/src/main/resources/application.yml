@@ -3,3 +3,7 @@ spring:
     name: jeecg-system
   profiles:
     active: '@profile.name@'
+
+cne:
+  ic-id: "${CNE_IC_ID:}"
+  api-token: "${CNE_API_TOKEN:}"
