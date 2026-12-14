@@ -2,6 +2,9 @@ package org.jeecg.modules.business.domain.job;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.jeecg.modules.business.domain.api.cne.CNEClient;
 import org.jeecg.modules.business.entity.Parcel;
 import org.jeecg.modules.business.entity.ParcelTrace;
@@ -17,6 +20,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class CNETrackingJobTest {
+    @Test
+    void trackingUpdateParsesBeforeTenantInterception() throws Exception {
+        String path = "org/jeecg/modules/business/mapper/xml/CNETrackingMapper.xml";
+        MybatisConfiguration config = new MybatisConfiguration();
+        try (java.io.InputStream input = getClass().getClassLoader().getResourceAsStream(path)) {
+            assertNotNull(input);
+            new XMLMapperBuilder(input, config, path, config.getSqlFragments()).parse();
+        }
+        String sql = config.getMappedStatement(CNETrackingMapper.class.getName() + ".assignTrackingNumber")
+                .getBoundSql(Collections.emptyMap()).getSql();
+        assertTrue(CCJSqlParserUtil.parse(sql) instanceof net.sf.jsqlparser.statement.update.Update);
+    }
+
     private final CNEClient client = mock(CNEClient.class);
     private final CNETrackingMapper orders = mock(CNETrackingMapper.class);
     private final CNEParcelService parcels = mock(CNEParcelService.class);

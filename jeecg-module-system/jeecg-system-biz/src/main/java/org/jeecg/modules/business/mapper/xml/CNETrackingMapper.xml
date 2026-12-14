@@ -26,8 +26,10 @@
         UPDATE platform_order
         SET internal_tracking_number = #{internal}, tracking_number = #{number}
         WHERE id = #{order.id} AND erp_status = '3'
-          AND tracking_number &lt;=> #{order.trackingNumber}
-          AND internal_tracking_number &lt;=> #{order.internalTrackingNumber}
+          AND (tracking_number = #{order.trackingNumber}
+               OR (tracking_number IS NULL AND #{order.trackingNumber} IS NULL))
+          AND (internal_tracking_number = #{order.internalTrackingNumber}
+               OR (internal_tracking_number IS NULL AND #{order.internalTrackingNumber} IS NULL))
           AND (tracking_number IS NULL OR TRIM(tracking_number) = '' OR TRIM(tracking_number) = #{internal})
           AND (internal_tracking_number IS NULL OR TRIM(internal_tracking_number) = ''
                OR TRIM(internal_tracking_number) = #{internal})
