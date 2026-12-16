@@ -19,6 +19,8 @@ import java.util.concurrent.ExecutorService;
  * Services related to operations on {@code Order} entity
  */
 public interface IPlatformOrderMabangService extends IService<Order> {
+    int ORDER_BATCH_SIZE = 200;
+
     /**
      * Save orders to DB from mabang api.
      *

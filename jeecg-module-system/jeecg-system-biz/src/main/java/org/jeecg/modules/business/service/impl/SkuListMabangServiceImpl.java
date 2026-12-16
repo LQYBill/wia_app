@@ -547,6 +547,7 @@ public class SkuListMabangServiceImpl extends ServiceImpl<SkuListMabangMapper, S
         for(SkuData skuData : skuDataList) {
             requestBodies.add(new SkuAddRequestBody(skuData));
         }
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
 
         List<CompletableFuture<SkuAddResponse>> futures = requestBodies.stream()
@@ -896,6 +897,7 @@ public class SkuListMabangServiceImpl extends ServiceImpl<SkuListMabangMapper, S
                 .collect(toList());
 
         // Batch processing + WebSocket push
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = ThrottlingExecutorService
                 .createExecutorService(DEFAULT_NUMBER_OF_THREADS, MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
 
@@ -950,8 +952,6 @@ public class SkuListMabangServiceImpl extends ServiceImpl<SkuListMabangMapper, S
         }
         // Wait for all batches to complete
         CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
-
-        executor.shutdown();
 
         // Skipped SKUs were never submitted to Mabang and are not successful updates.
         int successCount = responses.getSuccesses().size();
@@ -1011,8 +1011,13 @@ public class SkuListMabangServiceImpl extends ServiceImpl<SkuListMabangMapper, S
         for (List<String> platformOrderIdList : platformOrderPartitions) {
             orderRequestBodies.add(new OrderListRequestBody().setPlatformOrderIds(platformOrderIdList));
         }
+        List<Order> mabangOrders;
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
-        List<Order> mabangOrders = platformOrderMabangService.getOrdersFromMabang(orderRequestBodies, executor);
+        try {
+            mabangOrders = platformOrderMabangService.getOrdersFromMabang(orderRequestBodies, executor);
+        } finally {
+            executor.shutdown();
+        }
         List<OrderItem> mabangOrderItems = mabangOrders.stream().map(Order::getOrderItems).flatMap(List::stream).collect(Collectors.toList());
         List<SkuData> skuDataList = fetchUnpairedSkus(unpairedSkus.stream().map(UnpairedSku::getStockSku).collect(toList()));
         skuDataList.forEach(skuData -> {
@@ -1148,6 +1153,7 @@ public class SkuListMabangServiceImpl extends ServiceImpl<SkuListMabangMapper, S
             return data;
         }).filter(Objects::nonNull).collect(Collectors.toList());
         // Update Mabang in batches using a thread pool
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = ThrottlingExecutorService
                 .createExecutorService(DEFAULT_NUMBER_OF_THREADS, MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
         AtomicInteger processedCounter = new AtomicInteger(0);

@@ -77,6 +77,7 @@ public class FetchShippingLabelJob implements Job {
 
         List<String> platformOrderIds = platformOrderService.fetchPlatformOrderIdsWithoutShippingLabelUrlForShops(startDateTime, endDateTime, shops);
 
+        @lombok.Cleanup("shutdown")
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
 

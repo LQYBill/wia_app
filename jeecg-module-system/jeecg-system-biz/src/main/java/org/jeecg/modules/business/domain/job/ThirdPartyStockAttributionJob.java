@@ -81,6 +81,7 @@ public class ThirdPartyStockAttributionJob implements Job {
                 log.error("Error while parsing parameter as JSON, falling back to default parameters.");
             }
         }
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
 
         List<ThirdPartyStockAttributionParam> params = platformOrderService.fetchThirdPartyStockAttributionParams(startDateTime, shopCodes, countries);
@@ -164,7 +165,6 @@ public class ThirdPartyStockAttributionJob implements Job {
         log.info("Successfully set {}/{} orders to abnormal.", abnormalResults.size(), mabangOrders.size());
 
 
-        executor.shutdown();
 
         log.info("Started saving {} third party stock attributions in database", thirdPartyStockAttributions.size());
         attributionService.saveBatch(thirdPartyStockAttributions);

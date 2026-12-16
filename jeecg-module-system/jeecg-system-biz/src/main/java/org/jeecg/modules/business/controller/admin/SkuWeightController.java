@@ -197,6 +197,7 @@ public class SkuWeightController extends JeecgController<SkuWeight, ISkuWeightSe
 			 }
 		 }
 		 // update Mabang
+		@lombok.Cleanup("shutdown")
 		ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
 		executor.submit(() -> {
 			try {
@@ -268,6 +269,7 @@ public class SkuWeightController extends JeecgController<SkuWeight, ISkuWeightSe
 		  String userId = ((LoginUser) SecurityUtils.getSubject().getPrincipal()).getId();
 		  MultipartHttpServletRequest multipartRequest = (MultipartHttpServletRequest) request;
 		  Map<String, MultipartFile> fileMap = multipartRequest.getFileMap();
+		  @lombok.Cleanup("shutdown")
 		  ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
 
 		  for (Map.Entry<String, MultipartFile> entry : fileMap.entrySet()) {
@@ -283,7 +285,6 @@ public class SkuWeightController extends JeecgController<SkuWeight, ISkuWeightSe
 					  int lastRow = sheet.getLastRowNum();
 
 					  List<SkuWeight> skuWeights = new ArrayList<>();
-					  Map<String, SkuWeight> skuWeightMappedByErpCode = new HashMap<>();
 					  ResponsesWithMsg<String> responses = new ResponsesWithMsg<>();
 
 					  for (int rowIndex = firstRow + 1; rowIndex <= lastRow; rowIndex++) {
@@ -385,7 +386,6 @@ public class SkuWeightController extends JeecgController<SkuWeight, ISkuWeightSe
 						  }
 
 						  skuWeights.add(skuWeight);
-						  skuWeightMappedByErpCode.put(erpCode, skuWeight);
 						  responses.addSuccess("Row " + (rowIndex + 1),
 								  erpCode + " 成功解析并导入");
 					  }
@@ -410,24 +410,14 @@ public class SkuWeightController extends JeecgController<SkuWeight, ISkuWeightSe
 						  log.info("import-result message:{} ", detailMsg.toJSONString());
 						  WebSocketSender.sendToUser(userId, detailMsg.toJSONString());
 
-						  //step 3: Asynchronously call Mabang API
-						  executor.submit(() -> {
-							  try {
-								  ResponsesWithMsg<String> mabangResponses = skuListMabangService.mabangSkuWeightUpdate(skuWeights);
-
-								  List<SkuWeight> matchedSuccesses = new ArrayList<>();
-								  mabangResponses.getSuccesses().forEach((skuErpCode, messages) -> {
-									  SkuWeight matched = skuWeightMappedByErpCode.get(skuErpCode);
-									  if (matched != null) {
-										  matchedSuccesses.add(matched);
-									  }
-								  });
-								  log.info("Mabang synchronization completed - synchronized: {}, skipped: {}, failures: {}",
-										  mabangResponses.getSuccesses().size(), mabangResponses.getSkipped().size(), mabangResponses.getFailures().size());
-							  } catch (Exception ex) {
-								  log.error("Mabang synchronization failed", ex);
-							  }
-						  });
+						  // Continue on the import worker. The request may already have closed submissions.
+						  try {
+							  ResponsesWithMsg<String> mabangResponses = skuListMabangService.mabangSkuWeightUpdate(skuWeights);
+							  log.info("Mabang synchronization completed - synchronized: {}, skipped: {}, failures: {}",
+									  mabangResponses.getSuccesses().size(), mabangResponses.getSkipped().size(), mabangResponses.getFailures().size());
+						  } catch (Exception ex) {
+							  log.error("Mabang synchronization failed", ex);
+						  }
 
 					  } else {
 						  log.warn("No valid SKU weights found to import, skipping");
@@ -575,6 +565,7 @@ public class SkuWeightController extends JeecgController<SkuWeight, ISkuWeightSe
 		log.info("update-result message: {}", detailMsg.toJSONString());
 		WebSocketSender.sendToUser(userId, detailMsg.toJSONString());
 		// Asynchronously call Mabang API to update SKU weights
+		@lombok.Cleanup("shutdown")
 		ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
 		executor.submit(() -> {
 			try {

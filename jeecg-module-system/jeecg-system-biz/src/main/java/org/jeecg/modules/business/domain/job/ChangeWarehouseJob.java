@@ -100,6 +100,7 @@ public class ChangeWarehouseJob implements Job {
         if (!endDateTime.isAfter(startDateTime)) {
             throw new RuntimeException("EndDateTime must be strictly greater than StartDateTime !");
         }
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
 
         List<String> platformOrderIds = new ArrayList<>();
@@ -177,7 +178,6 @@ public class ChangeWarehouseJob implements Job {
             responses.getFailures().addAll(r.getFailures());
         });
         log.info("Successfully set {}/{} orders to abnormal.", responses.getSuccesses().size(), ordersToSetAbnormal.size());
-        executor.shutdown();
     }
     public void replaceOrdersAccents(List<Order> orders) {
         for(Order order: orders) {

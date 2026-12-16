@@ -45,6 +45,7 @@ public class ClearLogisticChannelJob implements Job {
                 throw new RuntimeException(e);
             }
         }
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
 
         List<CompletableFuture<Boolean>> clearLogisticFutures = platformOrderIds.stream()

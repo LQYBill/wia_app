@@ -89,6 +89,7 @@ public class ShopifyPromoCodeJob implements Job {
 
         List<Order> orders = new ArrayList<>();
 
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
         log.info("Constructing order retrieval requests");
         List<GetOrderListRequestBody> getOrderListRequestBodyList = new ArrayList<>();
@@ -153,6 +154,5 @@ public class ShopifyPromoCodeJob implements Job {
         List<Boolean> abnormalResults = abnormalFutures.stream().map(CompletableFuture::join).collect(Collectors.toList());
         log.info("Successfully set {}/{} orders to abnormal.", abnormalResults.size(), ordersByShopifyNote.size());
         platformOrderService.updateBatchById(ordersByShopifyNote);
-        executor.shutdown();
     }
 }

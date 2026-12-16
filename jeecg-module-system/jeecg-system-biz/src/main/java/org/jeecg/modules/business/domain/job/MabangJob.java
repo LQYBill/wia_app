@@ -15,6 +15,7 @@ import org.jeecg.modules.business.service.IPlatformOrderMabangService;
 import org.jeecg.modules.business.service.IPlatformOrderService;
 import org.jeecg.modules.business.service.IShopService;
 import org.jeecg.modules.business.vo.Responses;
+import org.quartz.DisallowConcurrentExecution;
 import org.quartz.Job;
 import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
@@ -42,6 +43,7 @@ import static org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderSta
 @Setter
 @Component
 @Slf4j
+@DisallowConcurrentExecution
 public class MabangJob implements Job {
 
     @Autowired
@@ -132,6 +134,7 @@ public class MabangJob implements Job {
         }
 
         try {
+            @lombok.Cleanup("shutdown")
             ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(
                     DEFAULT_NUMBER_OF_THREADS,
                     MABANG_API_RATE_LIMIT_PER_MINUTE,

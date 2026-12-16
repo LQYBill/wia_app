@@ -95,6 +95,7 @@ public class SetOrderToNormalJob implements Job {
             }
         }
 
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
 
         List<String> platform_order_ids = platformOrderService.listByIds(orderIds).stream()
@@ -151,7 +152,6 @@ public class SetOrderToNormalJob implements Job {
         long successCount = results.stream().filter(Boolean::booleanValue).count();
         log.info("Successfully set {}/{} orders to normal", successCount, poIdsToSetNormal.size());
 
-        executor.shutdown();
 
         // send list of order ids by mail
         if(!poIdsToSetNormal.isEmpty()) {

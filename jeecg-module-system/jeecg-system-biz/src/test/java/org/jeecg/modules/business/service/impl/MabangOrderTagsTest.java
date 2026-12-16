@@ -25,6 +25,8 @@ class MabangOrderTagsTest {
     private final PlatformOrderMabangServiceImpl service = new PlatformOrderMabangServiceImpl();
 
     MabangOrderTagsTest() {
+        ReflectionTestUtils.setField(service, "orderBatches",
+                new MabangOrderBatches(mock(org.springframework.transaction.PlatformTransactionManager.class)));
         ReflectionTestUtils.setField(service, "platformOrderMabangMapper", mapper);
     }
 

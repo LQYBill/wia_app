@@ -50,6 +50,7 @@ public class CreatePurchaseOrderAsyncServiceImpl implements ICreatePurchaseOrder
             log.info("[ASYNC] Start creating Mabang purchase orders. Invoices: {}", invoiceNumbers);
             Map<String, Responses> responsesMappedByInvoiceNumber = new ConcurrentHashMap<>();
             Map<String, List<String>> tempCreatedGroupIds = new ConcurrentHashMap<>();
+            @lombok.Cleanup("shutdown")
             ExecutorService throttlingExecutorService =
                     ThrottlingExecutorService.createExecutorService(
                             DEFAULT_NUMBER_OF_THREADS,
@@ -102,8 +103,8 @@ public class CreatePurchaseOrderAsyncServiceImpl implements ICreatePurchaseOrder
                         return success;
                     }, throttlingExecutorService))
                     .collect(Collectors.toList());
-            // Wait all tasks
-            tasks.forEach(CompletableFuture::join);
+            // Finish every submitted invoice before reporting a failure or closing the pool.
+            CompletableFuture.allOf(tasks.toArray(new CompletableFuture<?>[0])).join();
             long successes = responsesMappedByInvoiceNumber.values().stream()
                     .filter(r -> r.getFailures().isEmpty())
                     .count();

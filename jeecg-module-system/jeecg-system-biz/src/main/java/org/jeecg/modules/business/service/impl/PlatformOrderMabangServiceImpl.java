@@ -58,6 +58,8 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
     @Autowired
     private PlatformOrderMabangMapper platformOrderMabangMapper;
     @Autowired
+    private MabangOrderBatches orderBatches;
+    @Autowired
     private IPlatformOrderService orderservice;
     @Autowired
     private IPlatformOrderService platformOrderService;
@@ -70,12 +72,16 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
     private static final String FULFILLED_LABEL_NAME = "订单在平台已发货";
 
     @Override
-    @Transactional
     public void saveOrderFromMabang(List<Order> orders) {
         if (orders.isEmpty()) {
             return;
         }
+        // Normalize only once, even if a lock conflict requires another transaction.
         normalizeOrderTimeForFranceBusinessClock(orders);
+        orderBatches.write(orders, this::persistBatch);
+    }
+
+    private void persistBatch(List<Order> orders) {
         // find orders that already exist in DB
         List<String> allPlatformOrderId = orders.stream()
                 .map(Order::getPlatformOrderId)
@@ -147,7 +153,6 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
                 }
             }
         }
-        orders.clear();
 
         /* for new orders, insert them to DB and their children */
         List<OrderItem> allNewItems = prepareItems(newOrders);
@@ -161,7 +166,8 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
                 log.info("{} order items to be inserted/updated.", allNewItems.size());
             }
         } catch (RuntimeException e) {
-            log.error(e.getLocalizedMessage());
+            log.error("Failed to insert {} Mabang orders and their items", newOrders.size());
+            throw e;
         }
 
         // for old orders, update themselves and delete and reinsert their content.
@@ -227,7 +233,8 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
                 platformOrderMabangMapper.insertOrderItemsFromMabang(allNewItemsOfOldItems);
             }
         } catch (RuntimeException e) {
-            log.error(e.getLocalizedMessage());
+            log.error("Failed to update Mabang batch of {} orders", orders.size());
+            throw e;
         }
 
         if (!ordersWithChangedTags.isEmpty()) {
@@ -285,6 +292,7 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
                 .map(String::trim).collect(toList());
         // group id is the response from mabang API
         Responses responses = new Responses();
+        @lombok.Cleanup("shutdown")
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(
                 DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE,
@@ -333,6 +341,7 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
         List<String> orderIds = Arrays.stream(orderOperation.getOrderIds().split(",")).map(String::trim).collect(toList());
 
         Responses responses = new Responses();
+        @lombok.Cleanup("shutdown")
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
 
@@ -420,7 +429,10 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
         input = input.replaceAll("[^\\p{ASCII}]", "");
         return input;
     }
-    @Transactional
+    List<Order> fetchSyncOrders(OrderListRequestBody request) {
+        return new OrderListStream(new OrderListRawStream(request)).all();
+    }
+
     @Override
     public JSONObject syncOrdersFromMabang(List<String> platformOrderIds) throws JSONException {
         log.info("Syncing following orders {}", platformOrderIds);
@@ -429,16 +441,15 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
         for (List<String> platformOrderIdList : platformOrderIdLists) {
             requests.add(new OrderListRequestBody().setPlatformOrderIds(platformOrderIdList));
         }
-        List<Order> mabangOrders = new ArrayList<>();
-        List<String> fulfilledOrderIds = new ArrayList<>();
+        List<Order> mabangOrders = Collections.synchronizedList(new ArrayList<>());
+        List<String> fulfilledOrderIds = Collections.synchronizedList(new ArrayList<>());
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(10);
         List<CompletableFuture<Boolean>> futures = requests.stream()
                 .map(request -> CompletableFuture.supplyAsync(() -> {
                     boolean success = false;
                     try {
-                        OrderListRawStream rawStream = new OrderListRawStream(request);
-                        OrderListStream stream = new OrderListStream(rawStream);
-                        List<Order> orders = stream.all();
+                        List<Order> orders = fetchSyncOrders(request);
                         mabangOrders.addAll(orders);
                         fulfilledOrderIds.addAll(orders.stream()
                                 .filter(order -> !order.isResend() && (order.isPending() || order.isPreparing()))
@@ -461,6 +472,7 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
 
         log.info("{} orders to be updated.", syncedOrderNumber);
         saveOrderFromMabang(mabangOrders);
+        // Release lookup workers before the separately rate-limited suspension phase.
         executor.shutdown();
 
         JSONObject res = new JSONObject();
@@ -468,6 +480,7 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
         res.put("synced_order_ids", syncedOrderIds);
 
         List<String> orderIdsToSuspend = filterOrdersAllowedToSetAbnormal(fulfilledOrderIds);
+        @lombok.Cleanup("shutdown")
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(
                 DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE,
@@ -493,7 +506,6 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
         results = fulfilledFutures.stream().map(CompletableFuture::join).collect(Collectors.toList());
         nbSuccesses = results.stream().filter(b -> b).count();
         log.info("{}/{} orders suspended successfully", nbSuccesses, orderIdsToSuspend.size());
-        throttlingExecutorService.shutdown();
         return res;
     }
     private List<String> filterOrdersAllowedToSetAbnormal(List<String> fulfilledOrderIds) {
@@ -624,6 +636,7 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
         ResponsesWithMsg<String> responses = new ResponsesWithMsg<>();
         List<String> orderIds = platformOrderService.getPlatformOrderIdsByInvoiceNumber(invoiceNumber);
         log.info("Removing orders remark with invoice number {} for platform order ids {}", invoiceNumber, orderIds);
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
         List<OrderListRequestBody> OrderRequests = new ArrayList<>();
@@ -678,6 +691,7 @@ public class PlatformOrderMabangServiceImpl extends ServiceImpl<PlatformOrderMab
 
         List<List<String>> orderPartitions = Lists.partition(platformOrderIds, 50);
 
+        @lombok.Cleanup("shutdown")
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
         List<CompletableFuture<Boolean>> updateOrderFutures = orderPartitions.stream()

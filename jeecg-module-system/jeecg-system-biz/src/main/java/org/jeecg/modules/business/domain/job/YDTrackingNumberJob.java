@@ -89,6 +89,7 @@ public class YDTrackingNumberJob implements Job {
         });
 
 
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
         List<CompletableFuture<Boolean>> futures = ydRequests.stream()
                 .map(request -> CompletableFuture.supplyAsync(() -> {

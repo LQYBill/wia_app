@@ -68,6 +68,7 @@ public class ShopifySyncJob implements Job {
         Set<String> syncedPlatformOrderIds = ConcurrentHashMap.newKeySet();
         Set<String> incompletePlatformOrderIds = ConcurrentHashMap.newKeySet();
 
+        @lombok.Cleanup("shutdown")
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 SHOPIFY_API_RATE_LIMIT_PER_SHOP_PER_MINUTE, TimeUnit.MINUTES);
         log.info("Constructing fulfillment retrieval requests");
@@ -134,7 +135,6 @@ public class ShopifySyncJob implements Job {
                 }, throttlingExecutorService))
                 .collect(Collectors.toList());
         results = fulfillmentCreationFutures.stream().map(CompletableFuture::join).collect(Collectors.toList());
-        throttlingExecutorService.shutdown();
         nbSuccesses = results.stream().filter(b -> b).count();
         log.info("{}/{} fulfillment creation requests have succeeded.", nbSuccesses, createFulfillmentRequests.size());
 

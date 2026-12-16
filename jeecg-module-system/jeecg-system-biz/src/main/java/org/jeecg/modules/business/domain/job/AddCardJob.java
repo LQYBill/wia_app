@@ -86,6 +86,7 @@ public class AddCardJob implements Job {
         }
         List<Order> mabangOrders = new ArrayList<>();
 
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
         List<CompletableFuture<Boolean>> futures = requests.stream()
                 .map(request -> CompletableFuture.supplyAsync(() -> {

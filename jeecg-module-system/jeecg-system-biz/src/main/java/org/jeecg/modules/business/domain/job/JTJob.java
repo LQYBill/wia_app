@@ -102,6 +102,7 @@ public class JTJob implements Job {
             jtRequests.add(jtRequest);
         });
 
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
         List<CompletableFuture<Boolean>> futures = jtRequests.stream()
                 .map(request -> CompletableFuture.supplyAsync(() -> {

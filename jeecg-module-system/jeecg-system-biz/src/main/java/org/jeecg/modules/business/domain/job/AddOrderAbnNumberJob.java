@@ -76,6 +76,7 @@ public class AddOrderAbnNumberJob implements Job {
 
         log.info("Started retrieving those orders from Mabang for comparison to avoid re-writing");
         List<Order> mabangOrders = new ArrayList<>();
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
         List<CompletableFuture<Boolean>> futures = requests.stream()
                 .map(request -> CompletableFuture.supplyAsync(() -> {
@@ -116,6 +117,7 @@ public class AddOrderAbnNumberJob implements Job {
             }
         });
 
+        @lombok.Cleanup("shutdown")
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
         List<CompletableFuture<Boolean>> changeOrderFutures = addOrderAbnNumberRequestBodies.stream()

@@ -213,6 +213,7 @@ public class ProviderMabangServiceImpl extends ServiceImpl<ProviderMabangMapper,
         log.info("Creating {} purchase orders to Mabang - {}", stockProviderMap.size(), metaData.getInvoiceCode());
 
         // group id is the response from mabang API
+        @lombok.Cleanup("shutdown")
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
 
@@ -289,6 +290,7 @@ public class ProviderMabangServiceImpl extends ServiceImpl<ProviderMabangMapper,
         Responses groupIdsDeleteResult = new Responses();
         log.info("Deleting purchase orders from Mabang : {}", groupIds);
             // delete purchase order from Mabang via group_id
+        @lombok.Cleanup("shutdown")
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
         List<CompletableFuture<Boolean>> changeOrderFutures = groupIds.stream()

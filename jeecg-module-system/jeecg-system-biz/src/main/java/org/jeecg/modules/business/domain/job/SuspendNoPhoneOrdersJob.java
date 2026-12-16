@@ -109,6 +109,7 @@ public class SuspendNoPhoneOrdersJob implements Job {
                 .map(list -> new OrderListRequestBody().setPlatformOrderIds(list))
                 .collect(Collectors.toList());
         log.info("Fetching orders from Mabang for {} platformOrderIds", platformOrderIds.size());
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(3);
         List<Order> mabangOrders = platformOrderMabangService.getOrdersFromMabang(requests, executor);
         Map<String, Order> mabangOrderMap = mabangOrders.stream()
@@ -167,7 +168,6 @@ public class SuspendNoPhoneOrdersJob implements Job {
                     }
                 }, executor)).collect(Collectors.toList());
         futures.stream().map(CompletableFuture::join).collect(Collectors.toList());
-        executor.shutdown();
         log.info("Total orders updated with default phone: {} ", updatedPhoneOrders.size());
         log.info(" Platform order IDs: {}", updatedPhoneOrders);
         log.info("Total suspended {} orders", suspendedOrders.size());

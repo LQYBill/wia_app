@@ -438,6 +438,7 @@ public class PlatformOrderController {
         Responses suspendResponses = new Responses();
         Responses editResponses = new Responses();
 
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS, MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
         // Cancel orders
         List<CompletableFuture<Responses>> futuresCancel = ordersToCancel.stream().map(orderOperation -> CompletableFuture.supplyAsync(() -> platformOrderMabangService.cancelOrders(orderOperation), executor)).collect(Collectors.toList());
@@ -494,7 +495,6 @@ public class PlatformOrderController {
             editResponses.getFailures().addAll(res.getFailures());
         });
         log.info("{}/{} orders edited successfully.", editResponses.getSuccesses().size(), editCount);
-        executor.shutdown();
 
         JSONObject result = new JSONObject();
         result.put("cancelResult", cancelResponses);
@@ -762,6 +762,7 @@ public class PlatformOrderController {
                 }
             }
 
+            @lombok.Cleanup("shutdown")
             ExecutorService executor = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                     MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
             ResponsesWithMsg<String> responses = new ResponsesWithMsg<>();

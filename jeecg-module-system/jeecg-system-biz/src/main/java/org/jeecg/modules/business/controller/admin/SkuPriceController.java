@@ -151,6 +151,7 @@ public class SkuPriceController extends JeecgController<SkuPrice, ISkuPriceServi
         skuPrice.setCreateTime(new Date());
         skuPriceService.save(skuPrice);
         skuMongoService.upsertSkuPrice(skuPrice);
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newSingleThreadExecutor();
         executor.submit(() -> {
             try {
@@ -226,6 +227,7 @@ public class SkuPriceController extends JeecgController<SkuPrice, ISkuPriceServi
             }
         }
         // sync to Mabang by async task
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newSingleThreadExecutor();
         executor.submit(() -> {
             try {
@@ -447,6 +449,7 @@ public class SkuPriceController extends JeecgController<SkuPrice, ISkuPriceServi
                     return result;
                 }
                 skuPriceService.saveBatch(skuPrices);
+                @lombok.Cleanup("shutdown")
                 ExecutorService executor = Executors.newSingleThreadExecutor();
                 executor.submit(() -> {
                     try {

@@ -93,6 +93,7 @@ public class EQuickJob implements Job {
             EQuickRequest equickRequest = new EQuickRequest(number);
             requests.add(equickRequest);
         });
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
         List<CompletableFuture<Boolean>> futures = requests.stream()
                 .map(request -> CompletableFuture.supplyAsync(() -> {

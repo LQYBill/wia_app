@@ -1,14 +1,15 @@
 package org.jeecg.modules.business.domain.job;
 
+import com.google.common.collect.Lists;
 import lombok.extern.slf4j.Slf4j;
 import org.codehaus.jettison.json.JSONArray;
 import org.codehaus.jettison.json.JSONException;
 import org.codehaus.jettison.json.JSONObject;
 import org.jeecg.modules.business.domain.api.mabang.dochangeorder.ArchiveOrderRequest;
 import org.jeecg.modules.business.domain.api.mabang.dochangeorder.ArchiveOrderRequestBody;
-import org.jeecg.modules.business.domain.api.mabang.dochangeorder.ChangeOrderResponse;
 import org.jeecg.modules.business.service.IPlatformOrderMabangService;
 import org.jeecg.modules.business.service.IPlatformOrderService;
+import org.quartz.DisallowConcurrentExecution;
 import org.quartz.Job;
 import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
@@ -19,14 +20,16 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Slf4j
+@DisallowConcurrentExecution
 public class ArchiveOrderJob implements Job {
 
     private static final Integer DEFAULT_NUMBER_OF_DAYS = 5;
@@ -82,38 +85,45 @@ public class ArchiveOrderJob implements Job {
         List<String> platformOrderIds = platformOrderService.fetchInvoicedShippedOrdersForArchiving(
                 startDateTime, endDateTime, excludedShops, excludedTrackingNumbersRegex);
 
+        @lombok.Cleanup("shutdown")
         ExecutorService throttlingExecutorService = ThrottlingExecutorService.createExecutorService(DEFAULT_NUMBER_OF_THREADS,
                 MABANG_API_RATE_LIMIT_PER_MINUTE, TimeUnit.MINUTES);
 
-        log.info("Constructing order archiving requests");
-        List<ArchiveOrderRequestBody> archiveOrderRequestBodies = new ArrayList<>();
-        platformOrderIds.forEach(s -> archiveOrderRequestBodies.add(new ArchiveOrderRequestBody(s)));
-
-        log.info("{} order archiving requests to be sent to MabangAPI", archiveOrderRequestBodies.size());
-        List<String> platformOrderIdsArchived = new ArrayList<>();
-        List<CompletableFuture<Boolean>> changeOrderFutures = archiveOrderRequestBodies.stream()
-                .map(archiveOrderRequestBody -> CompletableFuture.supplyAsync(() -> {
-                    boolean success = false;
-                    try {
-                        ArchiveOrderRequest archiveOrderRequest = new ArchiveOrderRequest(archiveOrderRequestBody);
-                        ChangeOrderResponse response = archiveOrderRequest.send();
-                        success = response.success();
-                        if(success)
-                            platformOrderIdsArchived.add(archiveOrderRequestBody.getPlatformOrderId());
-                    } catch (RuntimeException e) { 
-                        log.error("Error communicating with MabangAPI", e);
+        int archived = 0;
+        for (List<String> batch : Lists.partition(platformOrderIds, IPlatformOrderMabangService.ORDER_BATCH_SIZE)) {
+            List<CompletableFuture<String>> requests = batch.stream()
+                    .map(id -> CompletableFuture.supplyAsync(() -> archive(id), throttlingExecutorService))
+                    .collect(Collectors.toList());
+            // Only the job thread collects results. Workers never mutate the same list.
+            List<String> successful = requests.stream().map(CompletableFuture::join)
+                    .filter(java.util.Objects::nonNull).collect(Collectors.toList());
+            if (!successful.isEmpty()) {
+                try {
+                    JSONObject result = platformOrderMabangService.syncOrdersFromMabang(successful);
+                    JSONArray synced = result.getJSONArray("synced_order_ids");
+                    Set<String> missing = new HashSet<>(successful);
+                    for (int i = 0; i < synced.length(); i++) {
+                        missing.remove(synced.getString(i));
                     }
-                    return success;
-                }, throttlingExecutorService))
-                .collect(Collectors.toList());
-        List<Boolean> results = changeOrderFutures.stream().map(CompletableFuture::join).collect(Collectors.toList());
-        long nbSuccesses = results.stream().filter(b -> b).count();
-        log.info("{}/{} order archiving requests have succeeded.", nbSuccesses, archiveOrderRequestBodies.size());
+                    if (!missing.isEmpty()) {
+                        throw new JobExecutionException("Archived orders missing from Mabang sync: " + missing);
+                    }
+                } catch (JSONException | RuntimeException e) {
+                    throw new JobExecutionException("Archived orders need reconciliation: " + successful, e);
+                }
+            }
+            archived += successful.size();
+        }
+        log.info("{}/{} order archiving requests have succeeded.", archived, platformOrderIds.size());
+    }
 
+    String archive(String id) {
         try {
-            platformOrderMabangService.syncOrdersFromMabang(platformOrderIdsArchived);
-        } catch (JSONException e) {
-            throw new RuntimeException(e);
+            ArchiveOrderRequest request = new ArchiveOrderRequest(new ArchiveOrderRequestBody(id));
+            return request.send().success() ? id : null;
+        } catch (RuntimeException e) {
+            log.error("Mabang archive request failed for order {}", id, e);
+            return null;
         }
     }
 }

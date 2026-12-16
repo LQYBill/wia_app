@@ -73,6 +73,7 @@ public class ShopifyNoteJob implements Job {
 
         List<Order> orders = new ArrayList<>();
 
+        @lombok.Cleanup("shutdown")
         ExecutorService executor = Executors.newFixedThreadPool(DEFAULT_NUMBER_OF_THREADS);
         log.info("Constructing order retrieval requests");
         List<GetOrderListRequestBody> getOrderListRequestBodyList = new ArrayList<>();
