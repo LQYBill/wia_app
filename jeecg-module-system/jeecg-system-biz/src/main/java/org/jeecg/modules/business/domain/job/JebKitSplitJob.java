@@ -25,6 +25,7 @@ import org.quartz.Job;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -135,14 +136,43 @@ public class JebKitSplitJob implements Job {
             return;
         }
         ChangeOrderRequestBody change = buildChange(order, lines);
-        if (change == null) {
+        String orderId = order.getPlatformOrderId();
+        if (change == null && order.getOrderItems().stream().noneMatch(item ->
+                lines.get(0).getSkuCode().equals(item.getErpCode()) && "2".equals(item.getStatus()))) {
             return;
         }
-        if (requiresChannelClear(order) && !clearChannel(order.getPlatformOrderId())) {
-            throw new IllegalStateException("Mabang rejected the logistics channel clear request");
+        // Commit the reservation before any remote write, even for overlapping manual runs.
+        try {
+            orderContentMapper.reserveJebKitSplit(orderId);
+        } catch (DuplicateKeyException alreadyReserved) {
+            return;
         }
-        changeOrder(change);
-        log.info("Split JEB kit for order {}", order.getPlatformOrderId());
+        if (change != null) {
+            try {
+                if (requiresChannelClear(order) && !clearChannel(orderId)) {
+                    throw new IllegalStateException("Mabang rejected the logistics channel clear request");
+                }
+            } catch (RuntimeException e) {
+                orderContentMapper.releaseJebKitSplit(orderId);
+                throw e;
+            }
+            // A timeout may follow a successful write. Keep the reservation until verified.
+            ChangeOrderResponse response;
+            try {
+                response = changeOrder(change);
+            } catch (RuntimeException e) {
+                throw new IllegalStateException("SKU change outcome unknown, verify Mabang before retrying", e);
+            }
+            if (!response.success()) {
+                orderContentMapper.releaseJebKitSplit(orderId);
+                throw new IllegalStateException("Mabang rejected the SKU change: " + response.getMessage());
+            }
+        }
+        // Also remember previously processed orders whose components are already complete.
+        if (orderContentMapper.completeJebKitSplit(orderId) != 1) {
+            throw new IllegalStateException("Could not record completed JEB kit split");
+        }
+        log.info("JEB kit complete for order {}", orderId);
     }
 
     private static boolean requiresChannelClear(Order order) {
@@ -155,11 +185,8 @@ public class JebKitSplitJob implements Job {
         return new ClearLogisticRequest(new ClearLogisticRequestBody(orderId)).send().success();
     }
 
-    void changeOrder(ChangeOrderRequestBody change) {
-        ChangeOrderResponse response = new ChangeOrderRequest(change).sendOnce();
-        if (!response.success()) {
-            throw new IllegalStateException("Mabang rejected the SKU change: " + response.getMessage());
-        }
+    ChangeOrderResponse changeOrder(ChangeOrderRequestBody change) {
+        return new ChangeOrderRequest(change).sendOnce();
     }
 
     static ChangeOrderRequestBody buildChange(Order order, List<JebKitOrderLine> lines) {

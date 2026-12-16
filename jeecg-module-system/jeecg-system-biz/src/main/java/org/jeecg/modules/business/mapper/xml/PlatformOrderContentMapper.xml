@@ -619,6 +619,19 @@
         </foreach>
         group by po.platform_order_id;
     </select>
+    <insert id="reserveJebKitSplit">
+        INSERT INTO jeb_kit_split (platform_order_id) VALUES (#{orderId})
+    </insert>
+
+    <update id="completeJebKitSplit">
+        UPDATE jeb_kit_split SET completed_at = NOW()
+        WHERE platform_order_id = #{orderId} AND completed_at IS NULL
+    </update>
+
+    <delete id="releaseJebKitSplit">
+        DELETE FROM jeb_kit_split WHERE platform_order_id = #{orderId} AND completed_at IS NULL
+    </delete>
+
     <select id="findJebKitOrderLines"
             resultType="org.jeecg.modules.business.mapper.PlatformOrderContentMapper$JebKitOrderLine">
         SELECT po.platform_order_id AS orderId, sku.erp_code AS skuCode,
@@ -631,6 +644,10 @@
           AND poc.sku_id = #{skuId}
           AND poc.erp_status &lt;&gt; #{obsoleteStatus}
           AND po.erp_status = #{pendingStatus}
+          AND NOT EXISTS (
+              SELECT 1 FROM jeb_kit_split history
+              WHERE history.platform_order_id = po.platform_order_id
+          )
         <if test="orderId != null">
           AND po.platform_order_id = #{orderId}
         </if>

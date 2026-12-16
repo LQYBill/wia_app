@@ -1,3 +1,4 @@
+-- Apply db/增量SQL/20261216_jeb_kit_split.sql before deployment.
 -- After deploying JebKitSplitJob, import this row and resume it in Quartz administration.
 -- Only JEB orders with erp_status = 1 are eligible.
 -- Every 10 minutes. To target one order, set parameter to {"platformOrderId":"13377878131036"}.

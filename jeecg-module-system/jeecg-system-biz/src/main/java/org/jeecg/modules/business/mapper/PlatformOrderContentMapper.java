@@ -26,6 +26,12 @@ import java.util.Map;
 @Repository
 public interface PlatformOrderContentMapper extends BaseMapper<PlatformOrderContent> {
 
+    void reserveJebKitSplit(@Param("orderId") String orderId);
+
+    int completeJebKitSplit(@Param("orderId") String orderId);
+
+    void releaseJebKitSplit(@Param("orderId") String orderId);
+
     List<JebKitOrderLine> findJebKitOrderLines(@Param("shopCode") String shopCode,
                                                @Param("skuId") String skuId,
                                                @Param("pendingStatus") String pendingStatus,

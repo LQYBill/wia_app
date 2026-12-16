@@ -3,6 +3,7 @@ package org.jeecg.modules.business.domain.job;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import org.jeecg.modules.business.domain.api.mabang.dochangeorder.ChangeOrderRequestBody;
+import org.jeecg.modules.business.domain.api.mabang.dochangeorder.ChangeOrderResponse;
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.Order;
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.OrderItem;
 import org.jeecg.modules.business.mapper.PlatformOrderContentMapper;
@@ -14,6 +15,7 @@ import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.dao.DuplicateKeyException;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -25,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -35,6 +37,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class JebKitSplitJobTest {
+
+    private final PlatformOrderContentMapper history = mock(PlatformOrderContentMapper.class);
+
+    private JebKitSplitJob jobWithHistory() {
+        JebKitSplitJob job = spy(new JebKitSplitJob());
+        ReflectionTestUtils.setField(job, "orderContentMapper", history);
+        when(history.completeJebKitSplit(ORDER_ID)).thenReturn(1);
+        return job;
+    }
 
     private static final String ORDER_ID = "13377878131036";
     private static final String BUNDLE = "BUNDLE-JEB";
@@ -90,10 +101,11 @@ class JebKitSplitJobTest {
                 item("added-penguin", "WZ101PENGUIN-JEB", null, 1, "2"),
                 item("added-dog", "WZ101DOG-JEB", null, 1, "2"));
         order.setLogisticChannelName("assigned channel");
-        JebKitSplitJob job = spy(new JebKitSplitJob());
+        JebKitSplitJob job = jobWithHistory();
 
         job.splitOrder(order, Collections.singletonList(line(COW_PENGUIN_DOG, 1)));
 
+        verify(history).completeJebKitSplit(ORDER_ID);
         verify(job, never()).clearChannel(any());
         verify(job, never()).changeOrder(any());
     }
@@ -146,28 +158,67 @@ class JebKitSplitJobTest {
     void clearsAssignedChannelBeforeChangingSkus() {
         Order order = order(item("line-1", BUNDLE, COW_PENGUIN_DOG, 1, "2"));
         order.setLogisticChannelName("assigned channel");
-        JebKitSplitJob job = spy(new JebKitSplitJob());
+        JebKitSplitJob job = jobWithHistory();
         doReturn(true).when(job).clearChannel(ORDER_ID);
-        doNothing().when(job).changeOrder(any());
+        doReturn(ChangeOrderResponse.parse("{\"code\":\"200\",\"data\":{}}")).when(job).changeOrder(any());
 
         job.splitOrder(order, Collections.singletonList(line(COW_PENGUIN_DOG, 1)));
 
-        InOrder calls = inOrder(job);
+        InOrder calls = inOrder(job, history);
+        calls.verify(history).reserveJebKitSplit(ORDER_ID);
         calls.verify(job).clearChannel(ORDER_ID);
         calls.verify(job).changeOrder(any());
+        calls.verify(history).completeJebKitSplit(ORDER_ID);
+        verify(history, never()).releaseJebKitSplit(any());
     }
 
     @Test
     void clearFailurePreventsSkuChangeOnPendingOrderWithTracking() {
         Order order = order(item("line-1", BUNDLE, COW_PENGUIN_DOG, 1, "2"));
         order.setTrackingNumber("assigned tracking number");
-        JebKitSplitJob job = spy(new JebKitSplitJob());
+        JebKitSplitJob job = jobWithHistory();
         doReturn(false).when(job).clearChannel(ORDER_ID);
 
         assertThrows(IllegalStateException.class,
                 () -> job.splitOrder(order, Collections.singletonList(line(COW_PENGUIN_DOG, 1))));
         verify(job).clearChannel(ORDER_ID);
+        verify(history).releaseJebKitSplit(ORDER_ID);
         verify(job, never()).changeOrder(any());
+    }
+
+    @Test
+    void staleCandidateCannotRepeatReservedOrCompletedOrder() {
+        Order order = order(item("bundle", BUNDLE, COW_PENGUIN_DOG, 1, "2"));
+        order.setLogisticChannelName("assigned channel");
+        JebKitSplitJob job = jobWithHistory();
+        doThrow(new DuplicateKeyException("already reserved")).when(history).reserveJebKitSplit(ORDER_ID);
+        job.splitOrder(order, Collections.singletonList(line(COW_PENGUIN_DOG, 1)));
+        verify(job, never()).clearChannel(any());
+        verify(job, never()).changeOrder(any());
+        verify(history, never()).releaseJebKitSplit(any());
+    }
+
+    @Test
+    void rejectedChangeCanBeRetried() {
+        Order order = order(item("bundle", BUNDLE, COW_PENGUIN_DOG, 1, "2"));
+        JebKitSplitJob job = jobWithHistory();
+        doReturn(ChangeOrderResponse.parse("{\"code\":\"400\"}")).when(job).changeOrder(any());
+        assertThrows(IllegalStateException.class,
+                () -> job.splitOrder(order, Collections.singletonList(line(COW_PENGUIN_DOG, 1))));
+        verify(history).releaseJebKitSplit(ORDER_ID);
+        verify(history, never()).completeJebKitSplit(any());
+    }
+
+    @Test
+    void timeoutKeepsReservationForReconciliation() {
+        Order order = order(item("bundle", BUNDLE, COW_PENGUIN_DOG, 1, "2"));
+        JebKitSplitJob job = jobWithHistory();
+        doThrow(new IllegalStateException("timeout")).when(job).changeOrder(any());
+        assertThrows(IllegalStateException.class,
+                () -> job.splitOrder(order, Collections.singletonList(line(COW_PENGUIN_DOG, 1))));
+        verify(history).reserveJebKitSplit(ORDER_ID);
+        verify(history, never()).releaseJebKitSplit(any());
+        verify(history, never()).completeJebKitSplit(any());
     }
 
     @Test
