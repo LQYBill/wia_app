@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.purDoGetProvider;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import lombok.Getter;
@@ -61,10 +63,10 @@ public class ProviderResponse extends Response {
         int totalPage = (int)Math.ceil((double) total /50);
         JSONArray realData = data.getJSONArray("data");
         if(realData != null) {
-            log.info("Constructed response: data contained {}, total page {}, rows per page {} total data {}", realData.size(), totalPage, 50, total);
+            REQUEST_DETAIL.debug("Constructed response: data contained {}, total page {}, rows per page {} total data {}", realData.size(), totalPage, 50, total);
         }
         else {
-            log.info("Data is null");
+            REQUEST_DETAIL.debug("Data is null");
         }
         return new ProviderResponse(Code.SUCCESS, totalPage, total, realData, json);
     }

@@ -1,6 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.doSearchSkuListNew;
 
-import lombok.extern.slf4j.Slf4j;
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.NetworkDataStream;
 
 import java.util.NoSuchElementException;
@@ -10,7 +11,6 @@ import java.util.Set;
 /**
  * This stream control reception of the response of the mabang order list API
  */
-@Slf4j
 public class SkuListRawStream implements NetworkDataStream<SkuListResponse> {
     /**
      * Instance's current request.
@@ -32,7 +32,7 @@ public class SkuListRawStream implements NetworkDataStream<SkuListResponse> {
 
     @Override
     public SkuListResponse attempt() {
-        log.info("Begin the first request");
+        REQUEST_DETAIL.debug("Begin the first request");
         requestedCursors.clear();
         requestedCursors.add(toSend.getCursor());
         this.currentResponse = sendRequest(toSend);
@@ -58,11 +58,11 @@ public class SkuListRawStream implements NetworkDataStream<SkuListResponse> {
         // no page left, false
         if (currentResponse == null || currentResponse.getData() == null || currentResponse.getData().isEmpty()
                 || currentResponse.getCursor() == null || currentResponse.getCursor().trim().isEmpty()) {
-            log.info("No page left, end");
+            REQUEST_DETAIL.debug("No page left, end");
             return false;
         }
         // still has page left, true
-        log.info("page: {}, has next", toSend.getPage());
+        REQUEST_DETAIL.debug("page: {}, has next", toSend.getPage());
         if (requestedCursors.contains(currentResponse.getCursor())) {
             throw new SkuListRequestErrorException("Mabang SKU pagination returned a repeated cursor");
         }
@@ -81,7 +81,7 @@ public class SkuListRawStream implements NetworkDataStream<SkuListResponse> {
         if (!hasNext())
             throw new NoSuchElementException();
 
-        log.info("Sending request for page {}/{}.", toSend.getPage(), toSend.getTotal() == null ? "?" : toSend.getTotalPages());
+        REQUEST_DETAIL.debug("Sending request for page {}/{}.", toSend.getPage(), toSend.getTotal() == null ? "?" : toSend.getTotalPages());
         toSend.setCursor(currentResponse.getCursor());
         requestedCursors.add(toSend.getCursor());
         this.currentResponse = sendRequest(toSend);

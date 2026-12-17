@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.doSearchSkuList;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
@@ -64,10 +66,10 @@ public class SkuListResponse extends Response {
         int total = Integer.parseInt(data.getString("total"));
         JSONArray realData = data.getJSONArray("data");
         if(realData != null) {
-            log.info("Constructed response: data contained {}, total page {}, rows per page {} total data {}", realData.size(), totalPage, rowPerPage, total);
+            REQUEST_DETAIL.debug("Constructed response: data contained {}, total page {}, rows per page {} total data {}", realData.size(), totalPage, rowPerPage, total);
         }
         else {
-            log.info("Data is null");
+            REQUEST_DETAIL.debug("Data is null");
         }
         return new SkuListResponse(Code.SUCCESS, page, totalPage, rowPerPage, total, realData, json);
     }

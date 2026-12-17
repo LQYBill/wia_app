@@ -141,11 +141,11 @@ public class AddGiftJob implements Job {
         log.info("{}/{} mabang orders have been retrieved.", mabangOrders.size(), platformOrderIds.size());
 
         List<Order> ordersWithLogistic = new ArrayList<>();
-        log.info("Constructing gift insertion requests");
+        log.debug("Constructing gift insertion requests");
         List<ChangeOrderRequestBody> giftInsertionRequests = constructGiftInsertionRequests(mabangOrders, rulesMap, giftSetByShop, ordersWithLogistic);
         log.info("{} gift insertion requests to be sent to MabangAPI", giftInsertionRequests.size());
 
-        log.info("Clearing logistic channel names before inserting gifts");
+        log.debug("Clearing logistic channel names before inserting gifts");
         platformOrderMabangService.clearLogisticChannel(ordersWithLogistic, throttlingExecutorService);
 
         List<CompletableFuture<Boolean>> giftInsertionFutures = giftInsertionRequests.stream()
@@ -176,7 +176,7 @@ public class AddGiftJob implements Job {
         // Go through orders by Shop
         for (Map.Entry<String, List<Order>> entry : ordersByShop.entrySet()) {
             String shopCode = entry.getKey();
-            log.info("Going through orders from shop {}", shopCode);
+            log.debug("Going through orders from shop {}", shopCode);
             if (NP_ROTARE_SHOP.equalsIgnoreCase(shopCode)) {
                 for (Order order : entry.getValue()) {
                     ChangeOrderRequestBody request = buildNpRotareGiftRequest(order);
@@ -200,7 +200,7 @@ public class AddGiftJob implements Job {
             for (Order order : entry.getValue()) {
                 // Determine whether order is pending or preparing
                 order.resolveStatus();
-                log.info("Processing order {} ", order.getPlatformOrderId());
+                log.debug("Processing order {} ", order.getPlatformOrderId());
                 // Non matching-quantity rules can each apply once per order
                 Set<String> nonMatchingRulesApplied = new HashSet<>();
                 HashMap<String, Integer> newGiftMap = new HashMap<>();
@@ -209,7 +209,7 @@ public class AddGiftJob implements Job {
                         .filter(orderItem -> !orderItem.getStatus().equalsIgnoreCase(OBSOLETE_STATUS_CODE))
                         .collect(groupingBy(orderItem -> giftSkuSet.contains(orderItem.getErpCode())));
                 if (orderItemMap.isEmpty()) {
-                    log.info("No item in order {}, skipping", order.getPlatformOrderId());
+                    log.debug("No item in order {}, skipping", order.getPlatformOrderId());
                     continue;
                 }
                 for (OrderItem orderItem : orderItemMap.get(Boolean.FALSE)) {
@@ -236,7 +236,7 @@ public class AddGiftJob implements Job {
                         }
                     }
                 }
-                log.info("Order {} 's new gift map : {}", order.getPlatformOrderId(), newGiftMap);
+                log.debug("Order {} 's new gift map : {}", order.getPlatformOrderId(), newGiftMap);
                 HashSet<Triple<String, String, Integer>> oldSkuData = new HashSet<>();
                 HashMap<String, Integer> oldGiftMap = new HashMap<>();
                 List<OrderItem> oldGifts = orderItemMap.get(Boolean.TRUE) == null ? new ArrayList<>() : orderItemMap.get(Boolean.TRUE);
@@ -259,7 +259,7 @@ public class AddGiftJob implements Job {
                     }
                 }
             }
-            log.info("Ended processing orders from shop {}", shopCode);
+            log.debug("Ended processing orders from shop {}", shopCode);
         }
         return giftInsertionRequests;
     }
@@ -306,19 +306,19 @@ public class AddGiftJob implements Job {
         String erpStatus = giftRule.getErpStatus();
         String countries = giftRule.getCountries();
         if (erpStatus != null && !erpStatus.isEmpty() && !erpStatus.equalsIgnoreCase(order.getStatus())) {
-            log.info("Gift rule only applies to status {} while order item status {},  rule on {} to be ignored", erpStatus,
+            log.debug("Gift rule only applies to status {} while order item status {},  rule on {} to be ignored", erpStatus,
                     order.getStatus(), giftRule.getSku());
             return true;
         } else if (countries != null && !countries.isEmpty()) {
             // Ignore gift rule if countries list exists, and DO NOT contain order's country
             String[] countriesArray = countries.split(",");
             if (!Arrays.asList(countriesArray).contains(order.getCountry())) {
-                log.info("Gift rule only applies to following countries {} while order is from {}, rule on {} to be ignored",
+                log.debug("Gift rule only applies to following countries {} while order is from {}, rule on {} to be ignored",
                         countries, order.getCountry(), giftRule.getSku());
                 return true;
             }
         }
-        log.info("Gift rule status {} matches order item status {}, countries list {}/ countries list contains order's country {}, " +
+        log.debug("Gift rule status {} matches order item status {}, countries list {}/ countries list contains order's country {}, " +
                 "rule on {} to be applied", erpStatus, order.getStatus(), countries, order.getCountry(), giftRule.getSku());
         return false;
     }

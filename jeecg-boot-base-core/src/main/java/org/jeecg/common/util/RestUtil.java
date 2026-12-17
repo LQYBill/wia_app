@@ -193,6 +193,12 @@ public class RestUtil {
      */
     public static <T> ResponseEntity<T> request(String url, HttpMethod method, HttpHeaders headers, JSONObject variables, Object params, Class<T> responseType) {
         log.info(" RestUtil  --- request ---  url = "+ url);
+        return executeRequest(url, method, headers, variables, params, responseType);
+    }
+
+    /** For callers that log request details at their own level. */
+    public static <T> ResponseEntity<T> executeRequest(String url, HttpMethod method, HttpHeaders headers,
+                                                       JSONObject variables, Object params, Class<T> responseType) {
         if (StringUtils.isEmpty(url)) {
             throw new RuntimeException("url 不能为空");
         }

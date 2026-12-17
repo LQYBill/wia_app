@@ -25,6 +25,8 @@ import static java.lang.Thread.sleep;
  */
 @Slf4j
 public abstract class Request {
+    // Keep request tracing independent of per-item DEBUG logs in the stream classes.
+    public static final org.slf4j.Logger REQUEST_DETAIL = log;
     private final static String URL = "https://gwapi.mabangerp.com/api/v2";
     private static final HttpMethod METHOD = HttpMethod.POST;
     private static final String APP_KEY = "ce9ca42ff05a5dd005e98e709a7a4a08";
@@ -49,11 +51,11 @@ public abstract class Request {
     protected ResponseEntity<String> rawSend(int maxAttempts) {
         int attempts = 0;
         String bodyString = generateJsonBodyString(body);
-        log.info("JSON SENT : " + bodyString);
+        log.debug("JSON SENT : {}", bodyString);
         HttpHeaders headers = signedHeaders(bodyString);
         while (attempts++ < maxAttempts){
             try {
-                return RestUtil.request(URL, METHOD, headers, null, bodyString, String.class);
+                return sendHttp(headers, bodyString);
             } catch (Exception e) {
                 log.error("Request failed on attempt n°" + attempts);
             }
@@ -64,7 +66,12 @@ public abstract class Request {
     /** A single HTTP attempt that lets the caller inspect transport failures. */
     protected ResponseEntity<String> rawSendOnce() {
         String bodyString = generateJsonBodyString(body);
-        return RestUtil.request(URL, METHOD, signedHeaders(bodyString), null, bodyString, String.class);
+        return sendHttp(signedHeaders(bodyString), bodyString);
+    }
+
+    private static ResponseEntity<String> sendHttp(HttpHeaders headers, String bodyString) {
+        log.debug("RestUtil --- request --- url = {}", URL);
+        return RestUtil.executeRequest(URL, METHOD, headers, null, bodyString, String.class);
     }
 
     private HttpHeaders signedHeaders(String bodyString) {

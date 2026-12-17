@@ -1,6 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.stockGetStockQuantity;
 
-import lombok.extern.slf4j.Slf4j;
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.NetworkDataStream;
 
 import java.util.NoSuchElementException;
@@ -8,7 +9,6 @@ import java.util.NoSuchElementException;
 /**
  * This stream control reception of the response of the mabang order list API
  */
-@Slf4j
 public class SkuStockRawStream implements NetworkDataStream<SkuStockResponse> {
     /**
      * Instance's current request.
@@ -29,7 +29,7 @@ public class SkuStockRawStream implements NetworkDataStream<SkuStockResponse> {
 
     @Override
     public SkuStockResponse attempt() {
-        log.info("Begin the first request");
+        REQUEST_DETAIL.debug("Begin the first request");
         this.currentResponse = new SkuStockRequest(toSend).send();
         if (currentResponse.getData().isEmpty()) {
             return null;
@@ -50,7 +50,7 @@ public class SkuStockRawStream implements NetworkDataStream<SkuStockResponse> {
             throw new IllegalStateException("Calling hasNext before begin");
         }
         // no page left, false
-        log.info("No page left, end");
+        REQUEST_DETAIL.debug("No page left, end");
         return false;
     }
 
@@ -65,7 +65,7 @@ public class SkuStockRawStream implements NetworkDataStream<SkuStockResponse> {
         if (!hasNext())
             throw new NoSuchElementException();
 
-        log.info("Sending request for page {}/{}.", toSend.getPage(), toSend.getTotal() == null ? "?" : toSend.getTotalPages());
+        REQUEST_DETAIL.debug("Sending request for page {}/{}.", toSend.getPage(), toSend.getTotal() == null ? "?" : toSend.getTotalPages());
         this.currentResponse = new SkuStockRequest(toSend).send();
         toSend.nextPage();
         return this.currentResponse;

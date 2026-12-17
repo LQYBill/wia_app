@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.getorderlist;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import com.alibaba.fastjson.JSONArray;
 import com.amazonaws.auth.BasicAWSCredentials;
 import lombok.Setter;
@@ -81,11 +83,11 @@ public class RetrieveOrderListJob implements Job {
         OrderListRawStream rawStream = new OrderListRawStream(body);
         // get data in json array format
         List<OrderListResponse> rawStreamAll = rawStream.all();
-        log.info(rawStreamAll.toString());
+        REQUEST_DETAIL.debug("{}", rawStreamAll);
         List<JSONArray> rawData = rawStreamAll.stream()
                 .map(OrderListResponse::getData)
                 .collect(Collectors.toList());
-        log.info("Raw data {}", rawData);
+        REQUEST_DETAIL.debug("Raw data {}", rawData);
         /* For each array, we will save them as an individual file to remote */
         // Create temporary file to contain data.
         Path out = Files.createTempFile("json", "json");

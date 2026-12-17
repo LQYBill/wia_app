@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.getorderlist;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
@@ -64,7 +66,7 @@ public class OrderListResponse extends Response {
         String nextCursor = data.getString("nextCursor");
         int dataCount = Integer.parseInt(data.getString("total"));
         JSONArray realData = data.getJSONArray("data");
-        log.info("Constructed response: data contained {}, total data {}", realData.size(), dataCount);
+        REQUEST_DETAIL.debug("Constructed response: data contained {}, total data {}", realData.size(), dataCount);
         return new OrderListResponse(Code.SUCCESS, message, hasNext, nextCursor, dataCount, realData, json);
     }
 

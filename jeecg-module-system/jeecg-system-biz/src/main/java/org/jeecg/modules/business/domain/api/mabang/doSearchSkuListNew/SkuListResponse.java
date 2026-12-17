@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.doSearchSkuListNew;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import lombok.Getter;
@@ -49,10 +51,10 @@ public class SkuListResponse extends Response {
         String cursor = data == null ? null : data.getString("nextCursor");
         JSONArray realData = data == null ? null : data.getJSONArray("data");
         if(realData != null) {
-            log.info("Constructed response: data contained {}", realData.size());
+            REQUEST_DETAIL.debug("Constructed response: data contained {}", realData.size());
         }
         else {
-            log.info("Data is null");
+            REQUEST_DETAIL.debug("Data is null");
         }
         return new SkuListResponse(Code.SUCCESS, cursor == null ? "" : cursor,
                 realData == null ? new JSONArray() : realData, json);

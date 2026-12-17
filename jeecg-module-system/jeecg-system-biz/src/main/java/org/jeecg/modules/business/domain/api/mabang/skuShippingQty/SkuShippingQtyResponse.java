@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.skuShippingQty;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import lombok.Getter;
@@ -69,10 +71,10 @@ public class SkuShippingQtyResponse extends Response {
         int count = Integer.parseInt(data.getString("count"));
         JSONArray realData = data.getJSONArray("data");
         if(realData != null) {
-            log.info("Constructed response: data contained {}, total data {}", realData.size(), count);
+            REQUEST_DETAIL.debug("Constructed response: data contained {}, total data {}", realData.size(), count);
         }
         else {
-            log.info("Data is null");
+            REQUEST_DETAIL.debug("Data is null");
         }
         return new SkuShippingQtyResponse(Code.SUCCESS, page, count, realData);
     }

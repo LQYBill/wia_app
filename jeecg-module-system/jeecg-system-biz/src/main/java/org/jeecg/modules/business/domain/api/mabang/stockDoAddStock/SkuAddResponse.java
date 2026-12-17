@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.stockDoAddStock;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import com.alibaba.fastjson.JSONObject;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -54,10 +56,10 @@ public class SkuAddResponse extends Response {
         String stockId = data.getString("stockId");
         String stockSku = data.getString("stockSku");
         if(data != null) {
-            log.info("Constructed response: data contained {}", data);
+            REQUEST_DETAIL.debug("Constructed response: data contained {}", data);
         }
         else {
-            log.info("Data is null");
+            REQUEST_DETAIL.debug("Data is null");
         }
         return new SkuAddResponse(Code.SUCCESS, data, stockId, stockSku);
     }

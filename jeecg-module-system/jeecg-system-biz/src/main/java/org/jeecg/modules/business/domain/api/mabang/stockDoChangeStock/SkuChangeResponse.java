@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.stockDoChangeStock;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import com.alibaba.fastjson.JSONObject;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -46,7 +48,7 @@ public class SkuChangeResponse extends Response {
             throw new SkuChangeRequestErrorException("马帮返回成功码但缺少更新结果 data");
         }
         String stockId = data.getString("stockId");
-        log.info("Constructed response: data contained {}", data);
+        REQUEST_DETAIL.debug("Constructed response: data contained {}", data);
         return new SkuChangeResponse(Code.SUCCESS, data, stockId, erpCode);
     }
 

@@ -1,6 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.purDoGetProvider;
 
-import lombok.extern.slf4j.Slf4j;
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.NetworkDataStream;
 
 import java.util.NoSuchElementException;
@@ -8,7 +9,6 @@ import java.util.NoSuchElementException;
 /**
  * This stream control reception of the response of the mabang provider list API
  */
-@Slf4j
 public class ProviderRawStream implements NetworkDataStream<ProviderResponse> {
     /**
      * Instance's current request.
@@ -29,7 +29,7 @@ public class ProviderRawStream implements NetworkDataStream<ProviderResponse> {
 
     @Override
     public ProviderResponse attempt() {
-        log.info("Begin the first request");
+        REQUEST_DETAIL.debug("Begin the first request");
         this.currentResponse = new ProviderRequest(toSend).send();
         if (currentResponse.getDataCount() == 0) {
             return null;
@@ -51,11 +51,11 @@ public class ProviderRawStream implements NetworkDataStream<ProviderResponse> {
         }
         // still has page left, true
         if (toSend.getPage() <= currentResponse.getTotalPage()) {
-            log.info("page: {}/{}, has next", toSend.getPage(), currentResponse.getTotalPage());
+            REQUEST_DETAIL.debug("page: {}/{}, has next", toSend.getPage(), currentResponse.getTotalPage());
             return true;
         }
         // no page left, false
-        log.info("No page left, end");
+        REQUEST_DETAIL.debug("No page left, end");
         return false;
     }
 
@@ -71,7 +71,7 @@ public class ProviderRawStream implements NetworkDataStream<ProviderResponse> {
         if (!hasNext())
             throw new NoSuchElementException();
 
-        log.info("Sending request for page {}.", toSend.getPage());
+        REQUEST_DETAIL.debug("Sending request for page {}.", toSend.getPage());
         this.currentResponse = new ProviderRequest(toSend).send();
         toSend.nextPage();
         return this.currentResponse;

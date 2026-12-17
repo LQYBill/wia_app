@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.stockGetStockQuantity;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import lombok.Getter;
@@ -44,10 +46,10 @@ public class SkuStockResponse extends Response {
         System.out.println(data);
         JSONArray realData = data.getJSONArray("data");
         if(realData != null) {
-            log.info("Constructed response: data contained {}", realData.size());
+            REQUEST_DETAIL.debug("Constructed response: data contained {}", realData.size());
         }
         else {
-            log.info("Data is null");
+            REQUEST_DETAIL.debug("Data is null");
         }
         return new SkuStockResponse(Code.SUCCESS, realData, json);
     }

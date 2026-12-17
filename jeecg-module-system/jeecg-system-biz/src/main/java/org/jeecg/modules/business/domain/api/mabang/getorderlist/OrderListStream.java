@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.getorderlist;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
@@ -38,19 +40,19 @@ public class OrderListStream implements NetworkDataStream<Order> {
     @Override
     public Order attempt() {
         began = true;
-        log.info("Attempting for the first request");
+        REQUEST_DETAIL.debug("Attempting for the first request");
         OrderListResponse response = rawStream.attempt();
         if (response == null) {
-            log.info("No response");
+            REQUEST_DETAIL.debug("No response");
             return null;
         }
         if (response.getDataCount() == 0) {
-            log.info("Response with empty data");
+            REQUEST_DETAIL.debug("Response with empty data");
             return null;
         }
         orders = response.getData().toJavaList(Order.class);
         index = 1;
-        log.info("Returned the first element");
+        REQUEST_DETAIL.debug("Returned the first element");
         empty = index >= orders.size();
         return orders.get(0);
     }

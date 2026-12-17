@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.doSearchSkuListNew;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import lombok.extern.slf4j.Slf4j;
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.NetworkDataStream;
 
@@ -71,21 +73,21 @@ public class SkuListStream implements NetworkDataStream<SkuData> {
         skus = Collections.emptyList();
         index = 0;
         exhausted = false;
-        log.info("Attempting for the first request");
+        REQUEST_DETAIL.debug("Attempting for the first request");
         SkuListResponse response = rawStream.attempt();
         if (response == null) {
             exhausted = true;
-            log.info("No response");
+            REQUEST_DETAIL.debug("No response");
             return null;
         }
         if (response.getData() == null || response.getData().isEmpty()) {
             exhausted = true;
-            log.info("Response with empty data");
+            REQUEST_DETAIL.debug("Response with empty data");
             return null;
         }
         skus = response.getData().toJavaList(SkuData.class);
         index = 1;
-        log.info("Returned the first element");
+        REQUEST_DETAIL.debug("Returned the first element");
         return skus.get(0);
     }
 

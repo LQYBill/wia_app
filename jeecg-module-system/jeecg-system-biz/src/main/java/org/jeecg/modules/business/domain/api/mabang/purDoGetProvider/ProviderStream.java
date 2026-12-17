@@ -1,5 +1,7 @@
 package org.jeecg.modules.business.domain.api.mabang.purDoGetProvider;
 
+import static org.jeecg.modules.business.domain.api.mabang.Request.REQUEST_DETAIL;
+
 import lombok.extern.slf4j.Slf4j;
 import org.jeecg.modules.business.domain.api.mabang.getorderlist.NetworkDataStream;
 
@@ -57,19 +59,19 @@ public class ProviderStream implements NetworkDataStream<ProviderData> {
     @Override
     public ProviderData attempt() {
         began = true;
-        log.info("Attempting for the first request");
+        REQUEST_DETAIL.debug("Attempting for the first request");
         ProviderResponse response = rawStream.attempt();
         if (response == null) {
-            log.info("No response");
+            REQUEST_DETAIL.debug("No response");
             return null;
         }
         if (response.getDataCount() == 0) {
-            log.info("Response with empty data");
+            REQUEST_DETAIL.debug("Response with empty data");
             return null;
         }
         providers = response.getData().toJavaList(ProviderData.class);
         index = 1;
-        log.info("Returned the first element");
+        REQUEST_DETAIL.debug("Returned the first element");
         empty = index >= providers.size();
         return providers.get(0);
     }
