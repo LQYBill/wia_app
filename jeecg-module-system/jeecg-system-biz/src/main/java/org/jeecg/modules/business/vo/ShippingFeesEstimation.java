@@ -9,6 +9,8 @@ import java.util.List;
 @Data
 public class ShippingFeesEstimation {
 
+    private String clientId;
+
     private String code;
 
     private String shop;

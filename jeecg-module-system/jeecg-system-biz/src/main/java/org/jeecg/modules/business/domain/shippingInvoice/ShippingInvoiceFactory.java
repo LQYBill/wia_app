@@ -1538,12 +1538,16 @@ public class ShippingInvoiceFactory {
                     ShippingInvoice invoice = new ShippingInvoice(client, "", "", orders, null, extraFees, exchangeRate);
                     // Calculate total amounts
                     invoice.tableData();
-                    estimations.add(new ShippingFeesEstimation(
-                            client.getInternalCode(), shop.getErpCode(), 0, orders.size(), invoice.getTotalAmount(), client.getIsCompleteInvoice(), "", new ArrayList<>()));
+                    ShippingFeesEstimation estimation = new ShippingFeesEstimation(
+                            client.getInternalCode(), shop.getErpCode(), 0, orders.size(), invoice.getTotalAmount(), client.getIsCompleteInvoice(), "", new ArrayList<>());
+                    estimation.setClientId(shop.getOwnerId());
+                    estimations.add(estimation);
                 } catch (UserException e) {
                     log.error("Couldn't calculate all fees for shop {} for following reason {}", shop.getErpCode(), e.getMessage());
-                    estimations.add(new ShippingFeesEstimation(
-                            client.getInternalCode(), shop.getErpCode(), 0, orders.size(), BigDecimal.ZERO, client.getIsCompleteInvoice(), e.getMessage(), new ArrayList<>()));
+                    ShippingFeesEstimation estimation = new ShippingFeesEstimation(
+                            client.getInternalCode(), shop.getErpCode(), 0, orders.size(), BigDecimal.ZERO, client.getIsCompleteInvoice(), e.getMessage(), new ArrayList<>());
+                    estimation.setClientId(shop.getOwnerId());
+                    estimations.add(estimation);
                     errorMessages.add(e.getMessage());
                 }
                 currentIndex++;

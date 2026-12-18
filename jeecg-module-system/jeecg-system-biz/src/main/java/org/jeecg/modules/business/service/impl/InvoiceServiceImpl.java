@@ -420,11 +420,9 @@ public class InvoiceServiceImpl extends ServiceImpl<InvoiceMapper, Invoice> impl
                 WebSocketSender.sendJsonToUser(userId, "user", "No data");
                 return;
             }
-            Map<String, String> clientIDCodeMap = new HashMap<>();
             for (ShippingFeesEstimation estimation : shippingFeesEstimation) {
                 try {
-                    String clientId = clientIDCodeMap.computeIfAbsent(estimation.getCode(), code ->
-                            clientService.getClientIdByCode(code));
+                    String clientId = estimation.getClientId();
                     if ("1".equals(estimation.getIsCompleteInvoice())) {
                         List<String> shopIds = shopService.listIdByClient(clientId);
                         Period period = platformOrderShippingInvoiceService.getValidPeriod(shopIds);

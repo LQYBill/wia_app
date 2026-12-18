@@ -785,26 +785,28 @@ public class InvoiceController {
     public Result<?> getOrdersByClient(@RequestBody List<ShippingFeesEstimation> estimationsByShop) {
         Map<String, List<ShippingFeesEstimation>> estimationClientMap = new HashMap<>();
         List<ShippingFeesEstimationClient> estimationByClients = new ArrayList<>();
-        estimationsByShop.forEach(estimation -> {
-            if(estimationClientMap.containsKey(estimation.getCode())){
-                estimationClientMap.get(estimation.getCode()).add(estimation);
-            }else {
-                List<ShippingFeesEstimation> l = new ArrayList<>();
-                l.add(estimation);
-                estimationClientMap.put(estimation.getCode(), l);
+        // The UI uses the code as its row key, so two owners cannot safely share one row.
+        Map<String, String> ownerByCode = new HashMap<>();
+        for (ShippingFeesEstimation estimation : estimationsByShop) {
+            String clientId = estimation.getClientId();
+            if (clientId == null || clientId.trim().isEmpty()) {
+                return Result.error("缺少店铺所属客户 ID，请重新加载未开票订单数据");
             }
-        });
+            String owner = ownerByCode.putIfAbsent(estimation.getCode(), clientId);
+            if (owner != null && !owner.equals(clientId)) {
+                return Result.error("未开票订单涉及多个同编码客户，请核对客户编码 " + estimation.getCode());
+            }
+            estimationClientMap.computeIfAbsent(clientId, key -> new ArrayList<>()).add(estimation);
+        }
         for(Map.Entry<String, List<ShippingFeesEstimation>> entry : estimationClientMap.entrySet()) {
-            String code = entry.getKey();
-            String clientId = clientService.getClientIdByCode(code);
-            List<String> shops = new ArrayList<>();
+            String clientId = entry.getKey();
+            String code = entry.getValue().get(0).getCode();
             int ordersToProcess = 0;
             int processedOrders = 0;
             BigDecimal dueForProcessedOrders = BigDecimal.ZERO;
             String isCompleteInvoice = "0";
             int hasErrors = 0;
             for(ShippingFeesEstimation estimation: entry.getValue()) {
-                shops.add(estimation.getShop());
                 isCompleteInvoice = estimation.getIsCompleteInvoice();
                 ordersToProcess += estimation.getOrdersToProcess();
                 processedOrders += estimation.getProcessedOrders();
@@ -813,7 +815,6 @@ public class InvoiceController {
             }
             ShippingFeesEstimationClient estimationClient = new ShippingFeesEstimationClient(clientId, code, ordersToProcess, processedOrders, dueForProcessedOrders, isCompleteInvoice, hasErrors);
             estimationByClients.add(estimationClient);
-            System.gc();
         }
         return Result.ok(estimationByClients);
     }
