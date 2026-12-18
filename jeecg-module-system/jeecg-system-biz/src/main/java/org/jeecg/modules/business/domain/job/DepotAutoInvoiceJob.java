@@ -35,7 +35,8 @@ public class DepotAutoInvoiceJob implements Job {
     public void execute(JobExecutionContext context) {
         List<Client> clients = clientService.getClientsWithAutoInvoice();
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-        for (Client client : clients) {
+        for (Client rawClient : clients) {
+            Client client = clientService.buildInvoiceClient(rawClient.getId(), null);
             List<Map<String, Object>> generatedInvoices = new ArrayList<>();
             List<AutoInvoiceFailDetail> failDetails = new ArrayList<>();
             BigDecimal balance = balanceService.getBalanceByClientIdAndCurrency(

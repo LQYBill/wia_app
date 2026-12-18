@@ -1513,7 +1513,7 @@ public class ShippingInvoiceFactory {
         int totalShops = clientToShopsMap.values().stream().mapToInt(List::size).sum();
         int currentIndex = 0;
         for (Map.Entry<Client, List<Shop>> entry : clientToShopsMap.entrySet()) {
-            Client client = entry.getKey();
+            Client client = clientService.buildInvoiceClient(entry.getKey().getId(), null);
             List<Shop> shopList = entry.getValue();
             for (Shop shop : shopList) {
                 Map<String, BigDecimal> shopServiceFeeMap = new HashMap<>();
@@ -1574,7 +1574,7 @@ public class ShippingInvoiceFactory {
                         )
                 );
         Collection<String> shopIds = orderMapByShopId.values();
-        Client client = clientMapper.selectById(clientId);
+        Client client = clientService.buildInvoiceClient(clientId, null);
         List<Shop> shops = shopMapper.selectBatchIds(shopIds);
 
         List<Country> countryList = countryService.findAll();
@@ -1627,7 +1627,7 @@ public class ShippingInvoiceFactory {
     }
 
     public List<FeesEstimationPerOrder> getShippingEstimationPerOrder(String clientId, List<String> orderIds) throws UserException {
-        Client client = clientMapper.selectById(clientId);
+        Client client = clientService.buildInvoiceClient(clientId, null);
         List<FeesEstimationPerOrder> estimations = new ArrayList<>();
         Map<String, List<String>> platformOrderIdsWithPb = new HashMap<>();
         Map<PlatformOrder, List<PlatformOrderContent>> ordersMap = platformOrderService.fetchOrderDataWithFees(orderIds);

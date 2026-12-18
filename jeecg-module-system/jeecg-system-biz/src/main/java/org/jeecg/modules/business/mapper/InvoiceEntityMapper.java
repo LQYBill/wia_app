@@ -17,4 +17,6 @@ public interface InvoiceEntityMapper extends BaseMapper<InvoiceEntity> {
     List<InvoiceEntity> selectActiveByClientId(@Param("clientId") String clientId);
 
     void clearDefaultByClientId(@Param("clientId") String clientId);
+
+    void anonymizePersonalData(@Param("period") int directClientAnonymizationPeriod);
 }

@@ -29,4 +29,21 @@
         WHERE client_id = #{clientId}
           AND is_default = '1'
     </update>
+
+    <update id="anonymizePersonalData">
+        UPDATE invoice_entity ie
+        JOIN client c ON c.id = ie.client_id
+        SET ie.invoice_entity = UUID_SHORT(),
+            ie.email = CONCAT(UUID(), '@example.com'),
+            ie.phone = NULL,
+            ie.street_number = '0',
+            ie.street_name = UUID_SHORT(),
+            ie.additional_address = NULL,
+            ie.city = UUID_SHORT(),
+            ie.postcode = NULL,
+            ie.company_id_value = UUID_SHORT(),
+            ie.ioss_number = NULL
+        WHERE c.active = 0
+          AND IF(c.update_time IS NOT NULL, c.update_time, c.create_time) &lt; DATE_SUB(NOW(), INTERVAL #{period} YEAR)
+    </update>
 </mapper>

@@ -1053,10 +1053,15 @@
         </foreach>
     </update>
     <select id="fetchShippingFeeBillableOrders" resultType="org.jeecg.modules.business.vo.ShippingFeeBillableOrders">
-        SELECT CONCAT(c.first_name, ' ', c.surname) as full_name, c.email, po.platform_order_number as order_number
+        SELECT CONCAT(c.first_name, ' ', c.surname) as full_name, ie.email, po.platform_order_number as order_number
         FROM platform_order po
         JOIN shop s ON po.shop_id = s.id
         JOIN client c ON s.owner_id = c.id
+        LEFT JOIN invoice_entity ie ON ie.id = (
+            SELECT chosen.id FROM invoice_entity chosen
+            WHERE chosen.client_id = c.id
+            ORDER BY chosen.is_default DESC, chosen.create_time DESC, chosen.id DESC LIMIT 1
+        )
         WHERE po.shipping_invoice_number IS NULL
             AND po.purchase_invoice_number IS NOT NULL
             AND po.erp_status IN (1,2)

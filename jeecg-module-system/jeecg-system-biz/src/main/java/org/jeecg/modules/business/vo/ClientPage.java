@@ -73,84 +73,11 @@ public class ClientPage {
     @ApiModelProperty(value = "简称")
     private java.lang.String internalCode;
     /**
-     * 发票实体
-     */
-    @Excel(name = "发票实体", width = 15)
-    @ApiModelProperty(value = "发票实体")
-    private java.lang.String invoiceEntity;
-    /**
-     * 邮箱
-     */
-    @Excel(name = "邮箱", width = 15)
-    @ApiModelProperty(value = "邮箱")
-    private java.lang.String email;
-    /**
-     * 电话
-     */
-    @Excel(name = "电话", width = 15)
-    @ApiModelProperty(value = "电话")
-    private java.lang.String phone;
-    /**
-     * 门牌号码
-     */
-    @Excel(name = "门牌号码", width = 15)
-    @ApiModelProperty(value = "门牌号码")
-    private java.lang.String streetNumber;
-    /**
-     * 街道名
-     */
-    @Excel(name = "街道名", width = 15)
-    @ApiModelProperty(value = "街道名")
-    private java.lang.String streetName;
-    /**
-     * 备用地址
-     */
-    @Excel(name = "备用地址", width = 15)
-    @ApiModelProperty(value = "备用地址")
-    private java.lang.String additionalAddress;
-    /**
-     * 邮编
-     */
-    @Excel(name = "邮编", width = 15)
-    @ApiModelProperty(value = "邮编")
-    private java.lang.String postcode;
-    /**
-     * 城市
-     */
-    @Excel(name = "城市", width = 15)
-    @ApiModelProperty(value = "城市")
-    private java.lang.String city;
-    /**
-     * 国家
-     */
-    @Excel(name = "国家", width = 15, dictTable = "country", dicText = "name_en", dicCode = "name_en")
-    @Dict(dictTable = "country", dicText = "name_en", dicCode = "name_en")
-    @ApiModelProperty(value = "国家")
-    private java.lang.String country;
-    /**
-     * 货币
-     */
-    @Excel(name = "货币", width = 15)
-    @ApiModelProperty(value = "货币")
-    private java.lang.String currency;
-    /**
      * 运费折扣
      */
     @Excel(name = "运费折扣", width = 15)
     @ApiModelProperty(value = "运费折扣")
     private java.math.BigDecimal shippingDiscount;
-    /**
-     * 公司识别码类型
-     */
-    @Excel(name = "公司识别码类型", width = 15)
-    @ApiModelProperty(value = "公司识别码类型")
-    private java.lang.String companyIdType;
-    /**
-     * 公司识别码数值
-     */
-    @Excel(name = "公司识别码数值", width = 15)
-    @ApiModelProperty(value = "公司识别码数值")
-    private java.lang.String companyIdValue;
     /**
      * 账户余额
      */
@@ -178,18 +105,6 @@ public class ClientPage {
     @Dict(dicCode = "yn")
     @ApiModelProperty(value = "是否通過郵件接收發票")
     private Boolean receiveInvoiceByEmail;
-    /**
-     * IOSS号码
-     */
-    @Excel(name = "IOSS号码", width = 15)
-    @ApiModelProperty(value = "IOSS号码")
-    private java.lang.String iossNumber;
-    /**
-     * VAT代缴比例
-     */
-    @Excel(name = "VAT代缴比例", width = 15)
-    @ApiModelProperty(value = "VAT代缴比例")
-    private java.math.BigDecimal vatPercentage;
     /**
      * 是否活跃
      */

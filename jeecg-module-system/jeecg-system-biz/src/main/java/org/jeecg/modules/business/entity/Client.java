@@ -79,8 +79,8 @@ public class Client implements Serializable {
     /**
      * 发票实体
      */
-    @Excel(name = "发票实体", width = 15)
     @ApiModelProperty(value = "发票实体")
+    @TableField(exist = false)
     private String invoiceEntity;
 
     @TableField(exist = false)
@@ -91,57 +91,57 @@ public class Client implements Serializable {
     /**
      * 邮箱
      */
-    @Excel(name = "邮箱", width = 15)
     @ApiModelProperty(value = "邮箱")
+    @TableField(exist = false)
     private String email;
     /**
      * 电话
      */
-    @Excel(name = "电话", width = 15)
     @ApiModelProperty(value = "电话")
+    @TableField(exist = false)
     private String phone;
     /**
      * 门牌号码
      */
-    @Excel(name = "门牌号码", width = 15)
     @ApiModelProperty(value = "门牌号码")
+    @TableField(exist = false)
     private String streetNumber;
     /**
      * 街道名
      */
-    @Excel(name = "街道名", width = 15)
     @ApiModelProperty(value = "街道名")
+    @TableField(exist = false)
     private String streetName;
     /**
      * 备用地址
      */
-    @Excel(name = "备用地址", width = 15)
     @ApiModelProperty(value = "备用地址")
+    @TableField(exist = false)
     private String additionalAddress;
     /**
      * 邮编
      */
-    @Excel(name = "邮编", width = 15)
     @ApiModelProperty(value = "邮编")
+    @TableField(exist = false)
     private String postcode;
     /**
      * 城市
      */
-    @Excel(name = "城市", width = 15)
     @ApiModelProperty(value = "城市")
+    @TableField(exist = false)
     private String city;
     /**
      * 国家
      */
-     @Excel(name = "国家", width = 15, dictTable = "country", dicText = "name_en", dicCode = "name_en")
     @Dict(dictTable = "country", dicText = "name_en", dicCode = "name_en")
     @ApiModelProperty(value = "国家")
+    @TableField(exist = false)
     private String country;
     /**
      * 货币
      */
-    @Excel(name = "货币", width = 15)
     @ApiModelProperty(value = "货币")
+    @TableField(exist = false)
     private String currency;
     /**
      * 运费折扣
@@ -152,26 +152,26 @@ public class Client implements Serializable {
     /**
      * 公司识别码类型
      */
-    @Excel(name = "公司识别码类型", width = 15)
     @ApiModelProperty(value = "公司识别码类型")
+    @TableField(exist = false)
     private String companyIdType;
     /**
      * 公司识别码数值
      */
-    @Excel(name = "公司识别码数值", width = 15)
     @ApiModelProperty(value = "公司识别码数值")
+    @TableField(exist = false)
     private String companyIdValue;
     /**
      * IOSS号码
      */
-    @Excel(name = "IOSS号码", width = 15)
     @ApiModelProperty(value = "IOSS号码")
+    @TableField(exist = false)
     private String iossNumber;
     /**
      * VAT代缴比例
      */
-    @Excel(name = "VAT代缴比例", width = 15)
     @ApiModelProperty(value = "VAT代缴比例")
+    @TableField(exist = false)
     private BigDecimal vatPercentage;
     /**
      * 是否活跃

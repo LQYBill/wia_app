@@ -717,7 +717,8 @@ public class InvoiceController {
         }
         List<FactureDetail> invoiceDetails = shippingInvoiceService.getInvoiceDetailByShopsAndPeriod(shopIds, startDate, endDate, type);
         String period = startDate + "-" + endDate;
-        return shippingInvoiceService.exportToExcel(invoiceDetails, Collections.emptyList(), Collections.emptyList(), period, client.getInvoiceEntity(), client.getInternalCode());
+        String invoiceEntity = clientService.buildInvoiceClient(clientId, null).getInvoiceEntity();
+        return shippingInvoiceService.exportToExcel(invoiceDetails, Collections.emptyList(), Collections.emptyList(), period, invoiceEntity, client.getInternalCode());
     }
 
     @GetMapping(value = "/downloadCompleteInvoiceDetail")
