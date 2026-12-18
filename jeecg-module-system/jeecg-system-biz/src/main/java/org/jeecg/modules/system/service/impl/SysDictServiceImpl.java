@@ -42,6 +42,8 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -258,8 +260,27 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictMapper, SysDict> impl
 		text = SqlInjectionUtil.getSqlInjectField(text);
 		code = SqlInjectionUtil.getSqlInjectField(code);
 		
-		//return sysDictMapper.queryTableDictItemsByCode(tableFilterSql,text,code);
+		// Online 构建订单主子表时会预填所有下拉选项。异步列只需要字典定义和按 ID 回显。
+		if (filterSql == null && isOrderSearchDict(table, text, code) && isOrderFormRequest()) {
+			return Collections.emptyList();
+		}
 		return sysDictMapper.queryTableDictWithFilter(table,text,code,filterSql);
+	}
+
+	private static boolean isOrderSearchDict(String table, String text, String code) {
+		return "id".equalsIgnoreCase(code) &&
+			(("platform_order".equalsIgnoreCase(table) && "platform_order_id".equalsIgnoreCase(text))
+			|| ("sku".equalsIgnoreCase(table) && "erp_code".equalsIgnoreCase(text)));
+	}
+
+	private static boolean isOrderFormRequest() {
+		ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+		if (attributes == null) {
+			return false;
+		}
+		String uri = attributes.getRequest().getRequestURI();
+		return uri.endsWith("/online/cgform/api/getFormItem/40289fb48eecac03018eecac111e000f")
+			|| uri.endsWith("/online/cgform/api/getFormItemBytbname/platform_order");
 	}
 
 	@Override
@@ -767,6 +788,15 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictMapper, SysDict> impl
 			// 字典Code格式不正确 [表名为空]
 			if(oConvertUtils.isEmpty(params[0])){
 				return null;
+			}
+			// JVxe 的异步搜索默认没有 pageSize，避免宽泛关键词再次加载整表。
+			if (isOrderSearchDict(params[0], params[1], params[2])) {
+				if (StringUtils.isBlank(keyword) && pageSize == null) {
+					return Collections.emptyList();
+				}
+				if (pageSize == null || pageSize <= 0 || pageSize > 20) {
+					pageSize = 20;
+				}
 			}
 			List<DictModel> ls;
 			if (pageSize != null) {
