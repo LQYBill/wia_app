@@ -13,7 +13,7 @@ public interface InvoiceService extends IService<Invoice> {
 
     boolean cancelBatchInvoice(List<Invoice> invoices);
 
-    void asyncEstimateAndPushUpdates(String userId);
+    boolean asyncEstimateAndPushUpdates(String userId);
 
     Result<?> checkSkuPrices(ShippingInvoiceOrderParam param);
     int findEarliestInvoiceYear(String clientId, String currency);

@@ -30,6 +30,8 @@ import static org.jeecg.modules.business.enums.FileExtensions.*;
 @Slf4j
 public class InvoiceServiceImpl extends ServiceImpl<InvoiceMapper, Invoice> implements InvoiceService {
     @Autowired
+    private EstimationGuard estimationGuard;
+    @Autowired
     private IBalanceService balanceService;
     @Autowired
     private IClientService clientService;
@@ -412,56 +414,69 @@ public class InvoiceServiceImpl extends ServiceImpl<InvoiceMapper, Invoice> impl
     }
 
     @Override
-    public void asyncEstimateAndPushUpdates(String userId) {
-        new Thread(() -> {
-            List<String> errorMessages = new ArrayList<>();
-            List<ShippingFeesEstimation> shippingFeesEstimation = platformOrderShippingInvoiceService.getShippingFeesEstimation(errorMessages, userId);
-            if (shippingFeesEstimation.isEmpty()) {
-                WebSocketSender.sendJsonToUser(userId, "user", "No data");
-                return;
-            }
-            for (ShippingFeesEstimation estimation : shippingFeesEstimation) {
+    public boolean asyncEstimateAndPushUpdates(String userId) {
+        if (!estimationGuard.tryStart(userId)) return false;
+        try {
+            new Thread(() -> {
                 try {
-                    String clientId = estimation.getClientId();
-                    if ("1".equals(estimation.getIsCompleteInvoice())) {
-                        List<String> shopIds = shopService.listIdByClient(clientId);
-                        Period period = platformOrderShippingInvoiceService.getValidPeriod(shopIds);
-                        Calendar calendar = Calendar.getInstance();
-                        calendar.setTime(period.start());
-                        String start = String.format("%04d-%02d-%02d",
-                                calendar.get(Calendar.YEAR),
-                                calendar.get(Calendar.MONTH) + 1,
-                                calendar.get(Calendar.DAY_OF_MONTH));
-                        calendar.setTime(period.end());
-                        if (calendar.get(Calendar.DAY_OF_MONTH) == calendar.getActualMaximum(Calendar.DAY_OF_MONTH)) {
-                            if (calendar.get(Calendar.MONTH) == Calendar.DECEMBER) {
-                                calendar.set(Calendar.YEAR, calendar.get(Calendar.YEAR) + 1);
-                                calendar.set(Calendar.MONTH, 0);
-                            } else {
-                                calendar.add(Calendar.MONTH, 1);
-                                calendar.set(Calendar.DAY_OF_MONTH, 1);
-                            }
-                        } else {
-                            calendar.add(Calendar.DAY_OF_MONTH, 1);
-                        }
-                        String end = String.format("%04d-%02d-%02d",
-                                calendar.get(Calendar.YEAR),
-                                calendar.get(Calendar.MONTH) + 1,
-                                calendar.get(Calendar.DAY_OF_MONTH));
-                        List<String> orderIds = platformOrderShippingInvoiceService.getShippingOrderIdBetweenDate(shopIds, start, end, Arrays.asList("0", "1"));
-                        ShippingInvoiceOrderParam param = new ShippingInvoiceOrderParam(clientId, null, orderIds, "post");
-                        Result<?> checkSkuPrices = checkSkuPrices(param);
-                        estimation.setErrorMessage(checkSkuPrices.getCode() == 200 ? "" : checkSkuPrices.getMessage());
-                    }
-                } catch (Exception e) {
-                    estimation.setErrorMessage("失败：" + e.getMessage());
+                    estimateAndPushUpdates(userId);
+                } finally {
+                    estimationGuard.finish(userId);
                 }
-                System.gc();
-            }
-            WebSocketSender.sendJsonToUser(userId, "estimationBulk", JSONObject.toJSONString(shippingFeesEstimation));
-            WebSocketSender.sendJsonToUser(userId, "estimation", "全部完成");
+            }, "invoice-estimate").start();
+            return true;
+        } catch (RuntimeException | Error e) {
+            estimationGuard.finish(userId);
+            throw e;
+        }
+    }
 
-        }).start();
+    private void estimateAndPushUpdates(String userId) {
+        List<String> errorMessages = new ArrayList<>();
+        List<ShippingFeesEstimation> shippingFeesEstimation = platformOrderShippingInvoiceService.getShippingFeesEstimation(errorMessages, userId);
+        if (shippingFeesEstimation.isEmpty()) {
+            WebSocketSender.sendJsonToUser(userId, "user", "No data");
+            return;
+        }
+        for (ShippingFeesEstimation estimation : shippingFeesEstimation) {
+            try {
+                String clientId = estimation.getClientId();
+                if ("1".equals(estimation.getIsCompleteInvoice())) {
+                    List<String> shopIds = shopService.listIdByClient(clientId);
+                    Period period = platformOrderShippingInvoiceService.getValidPeriod(shopIds);
+                    Calendar calendar = Calendar.getInstance();
+                    calendar.setTime(period.start());
+                    String start = String.format("%04d-%02d-%02d",
+                            calendar.get(Calendar.YEAR),
+                            calendar.get(Calendar.MONTH) + 1,
+                            calendar.get(Calendar.DAY_OF_MONTH));
+                    calendar.setTime(period.end());
+                    if (calendar.get(Calendar.DAY_OF_MONTH) == calendar.getActualMaximum(Calendar.DAY_OF_MONTH)) {
+                        if (calendar.get(Calendar.MONTH) == Calendar.DECEMBER) {
+                            calendar.set(Calendar.YEAR, calendar.get(Calendar.YEAR) + 1);
+                            calendar.set(Calendar.MONTH, 0);
+                        } else {
+                            calendar.add(Calendar.MONTH, 1);
+                            calendar.set(Calendar.DAY_OF_MONTH, 1);
+                        }
+                    } else {
+                        calendar.add(Calendar.DAY_OF_MONTH, 1);
+                    }
+                    String end = String.format("%04d-%02d-%02d",
+                            calendar.get(Calendar.YEAR),
+                            calendar.get(Calendar.MONTH) + 1,
+                            calendar.get(Calendar.DAY_OF_MONTH));
+                    List<String> orderIds = platformOrderShippingInvoiceService.getShippingOrderIdBetweenDate(shopIds, start, end, Arrays.asList("0", "1"));
+                    ShippingInvoiceOrderParam param = new ShippingInvoiceOrderParam(clientId, null, orderIds, "post");
+                    Result<?> checkSkuPrices = checkSkuPrices(param);
+                    estimation.setErrorMessage(checkSkuPrices.getCode() == 200 ? "" : checkSkuPrices.getMessage());
+                }
+            } catch (Exception e) {
+                estimation.setErrorMessage("失败：" + e.getMessage());
+            }
+        }
+        WebSocketSender.sendJsonToUser(userId, "estimationBulk", JSONObject.toJSONString(shippingFeesEstimation));
+        WebSocketSender.sendJsonToUser(userId, "estimation", "全部完成");
     }
     @Override
     public Result<?> checkSkuPrices(ShippingInvoiceOrderParam param) {

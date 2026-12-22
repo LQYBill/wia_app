@@ -133,6 +133,12 @@
         SELECT *
         FROM sku_weight_discount_service_fees
     </select>
+    <select id="getFeesForSkus" resultType="org.jeecg.modules.business.vo.SkuWeightDiscountServiceFees">
+        SELECT id, erp_code, weight, shipping_discount, service_fee
+        FROM sku_weight_discount_service_fees
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
 
 
     <resultMap id="skuDetailResultMap" type="org.jeecg.modules.business.vo.SkuDetail">

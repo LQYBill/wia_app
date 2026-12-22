@@ -72,6 +72,13 @@ import static org.jeecg.modules.business.vo.PlatformOrderFront.*;
 @Slf4j
 public class InvoiceController {
     @Autowired
+    private EstimationGuard estimationGuard;
+
+    private String currentUserId() {
+        return ((LoginUser) SecurityUtils.getSubject().getPrincipal()).getId();
+    }
+
+    @Autowired
     private IBalanceService balanceService;
     @Autowired
     private IClientService clientService;
@@ -772,8 +779,8 @@ public class InvoiceController {
     public Result<?> getOrdersByClientAndShops() {
         LoginUser sysUser = (LoginUser) SecurityUtils.getSubject().getPrincipal();
         String userId = sysUser.getId();
-        invoiceService.asyncEstimateAndPushUpdates(userId);
-        return Result.OK("Estimation started");
+        return invoiceService.asyncEstimateAndPushUpdates(userId)
+                ? Result.OK("Estimation started") : EstimationGuard.busy();
     }
 
     /**
@@ -927,13 +934,19 @@ public class InvoiceController {
      */
     @PostMapping(value = "/estimate")
     public Result<?> getShippingFeesEstimateByOrders(@RequestBody ShippingInvoiceOrderParam param) {
-        List<String> errorMessages = new ArrayList<>();
-        List<ShippingFeesEstimation> shippingFeesEstimations = shippingInvoiceService.getShippingFeesEstimation(param.clientID(),
-                param.orderIds(), errorMessages);
-        if (!errorMessages.isEmpty()){
-            return Result.error(errorMessages.toString());
-        } else {
-            return Result.OK(errorMessages.toString(), shippingFeesEstimations);
+        String userId = currentUserId();
+        if (!estimationGuard.tryStart(userId)) return EstimationGuard.busy();
+        try {
+            List<String> errorMessages = new ArrayList<>();
+            List<ShippingFeesEstimation> shippingFeesEstimations = shippingInvoiceService.getShippingFeesEstimation(param.clientID(),
+                    param.orderIds(), errorMessages);
+            if (!errorMessages.isEmpty()){
+                return Result.error(errorMessages.toString());
+            } else {
+                return Result.OK(errorMessages.toString(), shippingFeesEstimations);
+            }
+        } finally {
+            estimationGuard.finish(userId);
         }
     }
 
@@ -966,6 +979,17 @@ public class InvoiceController {
      */
     @PostMapping(value = "/completeFeesEstimation")
     public Result<?> getCompleteFeesEstimation(@RequestBody ShippingInvoiceOrderParam param) throws UserException {
+        String userId = currentUserId();
+        if (!estimationGuard.tryStart(userId)) return EstimationGuard.busy();
+        try {
+            return estimateSelectedOrders(param);
+        } finally {
+            estimationGuard.finish(userId);
+        }
+    }
+
+    private Result<?> estimateSelectedOrders(ShippingInvoiceOrderParam param) throws UserException {
+        if (param.orderIds() == null || param.orderIds().isEmpty()) return Result.ok(Collections.emptyMap());
         boolean isEmployee = securityService.checkIsEmployee();
         Client estimationClient = clientService.buildInvoiceClient(param.clientID(), param.getInvoiceEntityId());
         String currency = estimationClient.getCurrency();
@@ -978,6 +1002,9 @@ public class InvoiceController {
         }
         List<PlatformOrder> orders = platformOrderMapper.fetchByIds(param.orderIds());
         Map<String, List<PlatformOrder>> ordersMapByShop = orders.stream().collect(Collectors.groupingBy(PlatformOrder::getShopId));
+        Map<String, List<String>> errorsByShop = new HashMap<>();
+        Map<String, ShippingFeesEstimation> shippingByShop = shippingInvoiceService.estimateByShop(
+                param.clientID(), orders.stream().map(PlatformOrder::getId).collect(Collectors.toList()), errorsByShop);
         Map<String, Estimation> estimationsByShop = new HashMap<>();
         for(Map.Entry<String, List<PlatformOrder>> entry : ordersMapByShop.entrySet()) {
             String shopId = entry.getKey();
@@ -987,13 +1014,10 @@ public class InvoiceController {
             else
                 shop = shopService.getCodeById(shopId);
             List<String> orderIds = entry.getValue().stream().map(PlatformOrder::getId).collect(Collectors.toList());
-            ShippingInvoiceOrderParam finalParam = new ShippingInvoiceOrderParam(param.clientID(), param.getInvoiceEntityId(), orderIds, param.getType());
-            List<String> errorMessages = new ArrayList<>();
-            List<ShippingFeesEstimation> shippingFeesEstimations = shippingInvoiceService.getShippingFeesEstimation(finalParam.clientID(),
-                    finalParam.orderIds(), errorMessages);
-            if(shippingFeesEstimations.isEmpty())
-                return Result.OK("No estimation found.");
-            String internalCode = shippingFeesEstimations.get(0).getCode();
+            List<String> errorMessages = errorsByShop.getOrDefault(shopId, Collections.emptyList());
+            ShippingFeesEstimation shipping = shippingByShop.get(shopId);
+            if (shipping == null) return Result.OK("No estimation found.");
+            String internalCode = shipping.getCode();
 
             // purchase estimation: only estimate purchase part for orders without purchase invoice yet.
             // actual qty to buy is computed by listSkusToPurchaseForOrders (stock rules inside).
@@ -1002,16 +1026,10 @@ public class InvoiceController {
                     .map(PlatformOrder::getId)
                     .collect(Collectors.toList());
 
-            BigDecimal shippingFeesEstimation = BigDecimal.ZERO;
+            BigDecimal shippingFeesEstimation = shipping.getDueForProcessedOrders();
             BigDecimal purchaseEstimation = BigDecimal.ZERO;
-            int ordersToProccess = 0;
-            int processedOrders = 0;
-
-            for(ShippingFeesEstimation estimation: shippingFeesEstimations) {
-                shippingFeesEstimation = shippingFeesEstimation.add(estimation.getDueForProcessedOrders());
-                ordersToProccess += estimation.getOrdersToProcess();
-                processedOrders += estimation.getProcessedOrders();
-            }
+            int ordersToProccess = shipping.getOrdersToProcess();
+            int processedOrders = shipping.getProcessedOrders();
             if(!orderIdsForPurchaseEstimation.isEmpty()) {
                 List<SkuQuantity> skuToBuy = platformOrderContentService
                         .listSkusToPurchaseForOrders(orderIdsForPurchaseEstimation);
@@ -1057,8 +1075,14 @@ public class InvoiceController {
 
     @GetMapping("/completeFeesEstimationPerOrder")
     public Result<?> getCompleteFeesEstimationPerOrder(@RequestParam("clientID") String clientId, @RequestParam("orderIds[]") List<String> orderIds) throws UserException {
-        List<FeesEstimationPerOrder> estimations = shippingInvoiceService.getShippingEstimationPerOrder(clientId, orderIds);
-        return Result.OK(estimations);
+        String userId = currentUserId();
+        if (!estimationGuard.tryStart(userId)) return EstimationGuard.busy();
+        try {
+            List<FeesEstimationPerOrder> estimations = shippingInvoiceService.getShippingEstimationPerOrder(clientId, orderIds);
+            return Result.OK(estimations);
+        } finally {
+            estimationGuard.finish(userId);
+        }
     }
 
     @PostMapping("/retagOrders")

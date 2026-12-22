@@ -42,6 +42,8 @@ import java.util.stream.Collectors;
 @Slf4j
 public class TransactionController {
     @Autowired
+    private EstimationGuard estimationGuard;
+    @Autowired
     private ITransactionService transactionService;
     @Autowired
     private TransactionMapper transactionMapper;
@@ -84,6 +86,16 @@ public class TransactionController {
     }
     @GetMapping(value="/debit")
     public Result<?> debit(@RequestParam("clientId") String clientId, @RequestParam("currency") String currency) {
+        String userId = ((LoginUser) SecurityUtils.getSubject().getPrincipal()).getId();
+        if (!estimationGuard.tryStart(userId)) return EstimationGuard.busy();
+        try {
+            return estimateDebit(clientId, currency);
+        } finally {
+            estimationGuard.finish(userId);
+        }
+    }
+
+    private Result<?> estimateDebit(String clientId, String currency) {
         List<String> errorMessages = new ArrayList<>();
         List<Shop> shops = shopService.listSelfInvoiceShopsByClient(clientId);
         if(shops.isEmpty()) {

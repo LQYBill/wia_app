@@ -457,6 +457,12 @@ public class PlatformOrderShippingInvoiceService {
         return factory.getEstimations(clientId, orderIds, errorMessages);
     }
 
+    public Map<String, ShippingFeesEstimation> estimateByShop(String clientId, List<String> orderIds,
+                                                              Map<String, List<String>> errors) {
+        return factory.getEstimationsByShop(clientId, orderIds, errors);
+    }
+
+
     /**
      * Returns byte stream of a invoice file
      *
