@@ -75,6 +75,7 @@ public interface PlatformOrderContentMapper extends BaseMapper<PlatformOrderCont
     List<SkuDetail> searchSkuDetail(List<String> skuIDs);
 
     List<SkuWeightDiscountServiceFees> getAllWeightsDiscountsServiceFees();
+    List<SkuWeightDiscountServiceFees> getFeesForSkus(@Param("ids") List<String> ids);
 
     /**
      * Find all uninvoiced order content for specified shop between order time period with specified status ([1,2] or [1,2,3])

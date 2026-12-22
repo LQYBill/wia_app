@@ -20,6 +20,7 @@ import java.util.Map;
 public interface SkuDeclaredValueMapper extends BaseMapper<SkuDeclaredValue> {
 
 	boolean deleteByMainId(@Param("mainId") String mainId);
+    List<SkuDeclaredValue> getLatestForSkus(@Param("ids") List<String> ids);
     
 	List<SkuDeclaredValue> selectByMainId(@Param("mainId") String mainId);
 

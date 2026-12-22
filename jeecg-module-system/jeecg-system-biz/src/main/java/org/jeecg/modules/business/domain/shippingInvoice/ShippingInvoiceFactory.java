@@ -81,7 +81,7 @@ public class ShippingInvoiceFactory {
     @Autowired
     private ISavRefundWithDetailService savRefundWithDetailService;
     @Autowired
-    private ILogisticInsuranceService logisticInsuranceService;
+    private ShippingFeeDataLoader feeDataLoader;
     @Autowired
     private EmailService emailService;
     @Autowired
@@ -301,14 +301,11 @@ public class ShippingInvoiceFactory {
         if (orderAndContent == null || orderAndContent.isEmpty()) {
             throw new UserException("No platform order in the selected period!");
         }
-        Map<String, BigDecimal> skuRealWeights = new HashMap<>();
-        Map<String, BigDecimal> skuServiceFees = new HashMap<>();
-        skuDataPreparation(skuRealWeights, skuServiceFees);
         List<Country> countryList = countryService.findAll();
         Map<String, LogisticChannel> logisticChannelMap = logisticChannelMapper.getAll().stream()
                 .collect(toMap(LogisticChannel::getId, Function.identity()));
         Map<LogisticChannel, List<LogisticChannelPrice>> channelPriceMap = getChannelPriceMap(logisticChannelMap, orderAndContent, true);
-        List<SkuDeclaredValue> latestDeclaredValues = skuDeclaredValueService.getLatestDeclaredValues();
+        ShippingFeeDataLoader.Data fees = feeDataLoader.load(orderAndContent, logisticChannelMap, false);
 
         List<Shop> shops = shopMapper.selectBatchIds(shopIds);
         Map<String, BigDecimal> shopServiceFeeMap = new HashMap<>();
@@ -322,8 +319,8 @@ public class ShippingInvoiceFactory {
                 .stream()
                 .map(PlatformOrder::getPlatformOrderId)
                 .collect(toList()));
-        Map<String, List<String>> ordersWithPb = calculateFees(balance, logisticChannelMap, orderAndContent, channelPriceMap, countryList, skuRealWeights, skuServiceFees,
-                latestDeclaredValues, client, shopServiceFeeMap, shopPackageMatFeeMap, invoiceCode, distinctHsCodeNbInOrders);
+        Map<String, List<String>> ordersWithPb = calculateFees(balance, logisticChannelMap, orderAndContent, channelPriceMap, countryList, fees,
+                client, shopServiceFeeMap, shopPackageMatFeeMap, invoiceCode, distinctHsCodeNbInOrders);
         List<Response<String, String>> responsesWithPb = new ArrayList<>();
         if (!ordersWithPb.isEmpty()) {
             // map of order DB ID to platform order ID
@@ -438,14 +435,11 @@ public class ShippingInvoiceFactory {
             throw new UserException("No platform order in the selected period!");
         }
         log.info("Orders to be invoiced: {}", orderAndContent);
-        Map<String, BigDecimal> skuRealWeights = new HashMap<>();
-        Map<String, BigDecimal> skuServiceFees = new HashMap<>();
-        skuDataPreparation(skuRealWeights, skuServiceFees);
         List<Country> countryList = countryService.findAll();
         Map<String, LogisticChannel> logisticChannelMap = logisticChannelMapper.getAll().stream()
                 .collect(toMap(LogisticChannel::getId, Function.identity()));
         Map<LogisticChannel, List<LogisticChannelPrice>> channelPriceMap = getChannelPriceMap(logisticChannelMap, orderAndContent, true);
-        List<SkuDeclaredValue> latestDeclaredValues = skuDeclaredValueService.getLatestDeclaredValues();
+        ShippingFeeDataLoader.Data fees = feeDataLoader.load(orderAndContent, logisticChannelMap, true);
 
         List<Shop> shops = shopMapper.selectBatchIds(shopIds);
         Map<String, BigDecimal> shopServiceFeeMap = new HashMap<>();
@@ -473,8 +467,8 @@ public class ShippingInvoiceFactory {
             BigDecimal estimatedVirtualBalance;
             Response<BigDecimal, String> estimatedBalanceResponse;
             try {
-                estimatedBalanceResponse = calculateFeeForOrder(username, virtualBalance, logisticChannelMap, entry.getKey(), entry.getValue(), channelPriceMap, countryList, skuRealWeights, skuServiceFees,
-                        latestDeclaredValues, client, shopServiceFeeMap, shopPackageMatFeeMap, invoiceCode, distinctHsCodeNbInOrders);
+                estimatedBalanceResponse = calculateFeeForOrder(username, virtualBalance, logisticChannelMap, entry.getKey(), entry.getValue(), channelPriceMap, countryList, fees,
+                        client, shopServiceFeeMap, shopPackageMatFeeMap, invoiceCode, distinctHsCodeNbInOrders);
             } catch (UserException e) {
                 log.error("Couldn't calculate fee for order {} !", entry.getKey().getId());
                 Response<String, String> orderWithError = new Response<>();
@@ -721,9 +715,6 @@ public class ShippingInvoiceFactory {
         if (orderAndContent == null || orderAndContent.isEmpty()) {
             throw new UserException("No platform order in the selected period!");
         }
-        Map<String, BigDecimal> skuRealWeights = new HashMap<>();
-        Map<String, BigDecimal> skuServiceFees = new HashMap<>();
-        skuDataPreparation(skuRealWeights, skuServiceFees);
         List<Country> countryList = countryService.findAll();
         Map<LogisticChannel, List<LogisticChannelPrice>> channelPriceMap;
         Map<String, LogisticChannel> logisticChannelMap = logisticChannelMapper.getAll().stream()
@@ -734,7 +725,7 @@ public class ShippingInvoiceFactory {
         else {
             channelPriceMap = getChannelPriceMap(logisticChannelMap, orderAndContent, skipShippingTimeComparing);
         }
-        List<SkuDeclaredValue> latestDeclaredValues = skuDeclaredValueService.getLatestDeclaredValues();
+        ShippingFeeDataLoader.Data fees = feeDataLoader.load(orderAndContent, logisticChannelMap, false);
 
         Client client = clientService.buildInvoiceClient(customerId, invoiceEntityId);
         List<Shop> shops = shopMapper.selectBatchIds(shopIds);
@@ -749,8 +740,8 @@ public class ShippingInvoiceFactory {
                 .stream()
                 .map(PlatformOrder::getPlatformOrderId)
                 .collect(toList()));
-        Map<String, List<String>> errorMsg = calculateFees(null, logisticChannelMap, orderAndContent, channelPriceMap, countryList, skuRealWeights, skuServiceFees,
-                latestDeclaredValues, client, shopServiceFeeMap, shopPackageMatFeeMap, invoiceCode, distinctHsCodeNbInOrders);
+        Map<String, List<String>> errorMsg = calculateFees(null, logisticChannelMap, orderAndContent, channelPriceMap, countryList, fees,
+                client, shopServiceFeeMap, shopPackageMatFeeMap, invoiceCode, distinctHsCodeNbInOrders);
         if(!errorMsg.isEmpty()) {
             errorMsg.forEach((k, v) -> log.error("Couldn't invoice orders for reason : {} : {}", k, v));
         }
@@ -800,9 +791,6 @@ public class ShippingInvoiceFactory {
         if (orderAndContent == null || orderAndContent.isEmpty()) {
             throw new UserException("No platform order in the selected period!");
         }
-        Map<String, BigDecimal> skuRealWeights = new HashMap<>();
-        Map<String, BigDecimal> skuServiceFees = new HashMap<>();
-        skuDataPreparation(skuRealWeights, skuServiceFees);
         List<Country> countryList = countryService.findAll();
         Map<LogisticChannel, List<LogisticChannelPrice>> channelPriceMap;
         Map<String, LogisticChannel> logisticChannelMap = logisticChannelMapper.getAll().stream()
@@ -813,7 +801,7 @@ public class ShippingInvoiceFactory {
         else {
             channelPriceMap = getChannelPriceMap(logisticChannelMap, orderAndContent, skipShippingTimeComparing);
         }
-        List<SkuDeclaredValue> latestDeclaredValues = skuDeclaredValueService.getLatestDeclaredValues();
+        ShippingFeeDataLoader.Data fees = feeDataLoader.load(orderAndContent, logisticChannelMap, false);
 
         Client client = clientService.buildInvoiceClient(customerId, invoiceEntityId);
         List<Shop> shops = shopMapper.selectBatchIds(shopIds);
@@ -828,8 +816,8 @@ public class ShippingInvoiceFactory {
                 .stream()
                 .map(PlatformOrder::getPlatformOrderId)
                 .collect(toList()));
-        Map<String, List<String>> ordersWithPB = calculateFees(balance, logisticChannelMap, orderAndContent, channelPriceMap, countryList, skuRealWeights, skuServiceFees,
-                latestDeclaredValues, client, shopServiceFeeMap, shopPackageMatFeeMap, invoiceCode, distinctHsCodeNbInOrders);
+        Map<String, List<String>> ordersWithPB = calculateFees(balance, logisticChannelMap, orderAndContent, channelPriceMap, countryList, fees,
+                client, shopServiceFeeMap, shopPackageMatFeeMap, invoiceCode, distinctHsCodeNbInOrders);
         orderAndContent.entrySet().removeIf(entries -> ordersWithPB.containsKey(entries.getKey().getId()));
         if(orderAndContent.isEmpty()) {
             log.error("No order was invoiced for customer {} because : {}", client.getInternalCode(), ordersWithPB);
@@ -888,20 +876,9 @@ public class ShippingInvoiceFactory {
         );
     }
 
-    private void skuDataPreparation(Map<String, BigDecimal> skuRealWeights, Map<String, BigDecimal> skuServiceFees) {
-        for (SkuWeightDiscountServiceFees skuWeightDiscountServiceFees : platformOrderContentService.getAllSKUWeightsDiscountsServiceFees()) {
-            if (skuWeightDiscountServiceFees.getWeight() != null) {
-                skuRealWeights.put(skuWeightDiscountServiceFees.getSkuId(),
-                        skuWeightDiscountServiceFees.getDiscount().multiply(BigDecimal.valueOf(skuWeightDiscountServiceFees.getWeight())));
-            }
-            skuServiceFees.put(skuWeightDiscountServiceFees.getSkuId(), skuWeightDiscountServiceFees.getServiceFees());
-        }
-    }
-
     private Map<String, List<String>> calculateFees(BigDecimal balance, Map<String, LogisticChannel> logisticChannelMap, Map<PlatformOrder, List<PlatformOrderContent>> orderAndContent,
                                Map<LogisticChannel, List<LogisticChannelPrice>> channelPriceMap,
-                               List<Country> countryList, Map<String, BigDecimal> skuRealWeights,
-                               Map<String, BigDecimal> skuServiceFees, List<SkuDeclaredValue> latestDeclaredValues,
+                               List<Country> countryList, ShippingFeeDataLoader.Data fees,
                                Client client, Map<String, BigDecimal> shopServiceFeeMap, Map<String, BigDecimal> shopPackageMatFeeMap,
                                String invoiceCode, Map<String, Integer> distinctHsCodeNbInOrders) throws UserException {
         Map<String, List<String>> platformOrderIdsWithPb = new HashMap<>();
@@ -913,10 +890,7 @@ public class ShippingInvoiceFactory {
         orderContentMap = orderContentMap.entrySet().stream().sorted(
                 Map.Entry.comparingByKey(Comparator.comparing(PlatformOrder::getOrderTime))
         ).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (oldValue, newValue) -> oldValue, LinkedHashMap::new));
-        Map<String, List<LogisticInsurance>> skuInsuranceFees = new HashMap<>();
-
-        // TODO optimize
-        Map<String, String> logisticChannelNameToId = logisticChannelMapper.getAll().stream().collect(toMap(LogisticChannel::getZhName, LogisticChannel::getId));
+        Map<String, String> logisticChannelNameToId = logisticChannelMap.values().stream().collect(toMap(LogisticChannel::getZhName, LogisticChannel::getId));
         // find logistic channel price for each order based on its content
         for (PlatformOrder uninvoicedOrder : orderContentMap.keySet()) {
             String orderDbId = uninvoicedOrder.getId();
@@ -940,7 +914,7 @@ public class ShippingInvoiceFactory {
                 );
                 continue;
             }
-            log.info("Calculating price for {} of order {}", contents, uninvoicedOrder);
+            log.debug("Calculating price for order {}", orderDbId);
             Map<String, Integer> contentSkuQtyMap = new HashMap<>();
             for (PlatformOrderContent content : contents) {
                 String skuId = content.getSkuId();
@@ -954,7 +928,7 @@ public class ShippingInvoiceFactory {
             // calculate weight of an order
             Response<BigDecimal, List<String>> contentWeightResult = platformOrderContentService.calculateWeight(
                     contentSkuQtyMap,
-                    skuRealWeights
+                    fees.weights
             );
             if (contentWeightResult.getError() != null && !contentWeightResult.getError().isEmpty()) {
                 // skuId -> erpCode
@@ -988,31 +962,11 @@ public class ShippingInvoiceFactory {
             logisticChannelPair = logisticChannelPriceResponse.getData();
             LogisticChannelPrice price = logisticChannelPair.getRight();
 
-            // retrieve all insurance fees already fetched
-            List<String> skuIdsInMemory = new ArrayList<>(skuInsuranceFees.keySet());
-            // fetch the ones not in memory
-            List<String> skuIds = contentSkuQtyMap.keySet().stream().filter(skuId -> !skuIdsInMemory.contains(skuId)).collect(toList());
-            List<LogisticInsurance> orderSkuInsuranceFees = logisticInsuranceService.getInsuranceFeesBySkuIds(skuIds, logisticChannelId);
-            for (LogisticInsurance insurance : orderSkuInsuranceFees) {
-                if (skuInsuranceFees.containsKey(insurance.getSkuId())) {
-                    skuInsuranceFees.get(insurance.getSkuId()).add(insurance);
-                } else {
-                    skuInsuranceFees.put(insurance.getSkuId(), new ArrayList<>(Collections.singletonList(insurance)));
-                }
-            }
             BigDecimal orderInsuranceFee = BigDecimal.ZERO;
-            // TODO refactor
-            for (Map.Entry<PlatformOrder, List<PlatformOrderContent>> entry : orderContentMap.entrySet()) {
-                if (!entry.getKey().getId().equals(uninvoicedOrder.getId())) {
-                    continue;
-                }
-                for (PlatformOrderContent content : entry.getValue()) {
-                    if (skuInsuranceFees.containsKey(content.getSkuId())) {
-                        for (LogisticInsurance insurance : skuInsuranceFees.get(content.getSkuId())) {
-                            orderInsuranceFee = orderInsuranceFee.add(insurance.getPrice().multiply(BigDecimal.valueOf(content.getQuantity())));
-                        }
-                    }
-
+            for (PlatformOrderContent content : contents) {
+                LogisticInsurance insurance = fees.insurance(logisticChannelId, content.getSkuId());
+                if (insurance != null) {
+                    orderInsuranceFee = orderInsuranceFee.add(insurance.getPrice().multiply(BigDecimal.valueOf(content.getQuantity())));
                 }
             }
             BigDecimal packageMatFee = shopPackageMatFeeMap.get(uninvoicedOrder.getShopId());
@@ -1023,7 +977,7 @@ public class ShippingInvoiceFactory {
             BigDecimal pickingFeePerItem = price.getPickingFeePerItem();
             BigDecimal clientVatPercentage = client.getVatPercentage();
             Map<PlatformOrderContent, BigDecimal> contentDeclaredValueMap = new HashMap<>();
-            BigDecimal totalDeclaredValue = calculateTotalDeclaredValue(contents, contentDeclaredValueMap, latestDeclaredValues);
+            BigDecimal totalDeclaredValue = calculateTotalDeclaredValue(contents, contentDeclaredValueMap, fees.declared);
             BigDecimal totalVAT = BigDecimal.ZERO;
             boolean vatApplicable = clientVatPercentage.compareTo(BigDecimal.ZERO) > 0
                     && EU_COUNTRY_LIST.contains(uninvoicedOrder.getCountry())
@@ -1077,10 +1031,8 @@ public class ShippingInvoiceFactory {
             // above it
             BigDecimal remainingShippingFee = totalShippingFee;
             for (PlatformOrderContent content : contents) {
-                List<LogisticInsurance> skuInsuranceList = skuInsuranceFees.get(content.getSkuId());
-                LogisticInsurance contentSkuInsurance = skuInsuranceList == null ? null :
-                        skuInsuranceList.stream().filter(insuranceFee -> insuranceFee.getLogisticChannelId().equals(logisticChannelId)).findFirst().orElse(null);
-                remainingShippingFee = calculateAndUpdateContentFees(skuRealWeights, skuServiceFees, uninvoicedOrder, contentWeight,
+                LogisticInsurance contentSkuInsurance = fees.insurance(logisticChannelId, content.getSkuId());
+                remainingShippingFee = calculateAndUpdateContentFees(fees.weights, fees.serviceFees, uninvoicedOrder, contentWeight,
                         totalShippingFee, clientVatPercentage, contentDeclaredValueMap, totalDeclaredValue, totalVAT,
                         vatApplicable, pickingFeePerItem, content, remainingShippingFee, contentSkuInsurance);
             }
@@ -1117,9 +1069,7 @@ public class ShippingInvoiceFactory {
      * @param contents
      * @param channelPriceMap
      * @param countryList
-     * @param skuRealWeights
-     * @param skuServiceFees
-     * @param latestDeclaredValues
+     * @param fees shared SKU data for this invoice
      * @param client
      * @param shopServiceFeeMap
      * @param shopPackageMatFeeMap
@@ -1135,9 +1085,7 @@ public class ShippingInvoiceFactory {
                                             List<PlatformOrderContent> contents,
                                             Map<LogisticChannel, List<LogisticChannelPrice>> channelPriceMap,
                                             List<Country> countryList,
-                                            Map<String, BigDecimal> skuRealWeights,
-                                            Map<String, BigDecimal> skuServiceFees,
-                                            List<SkuDeclaredValue> latestDeclaredValues,
+                                            ShippingFeeDataLoader.Data fees,
                                             Client client,
                                             Map<String, BigDecimal> shopServiceFeeMap,
                                             Map<String, BigDecimal> shopPackageMatFeeMap,
@@ -1150,12 +1098,9 @@ public class ShippingInvoiceFactory {
         if (contents.isEmpty()) {
             throw new UserException("Order: {} doesn't have content", order.getPlatformOrderId());
         }
-        log.info("Calculating price for {} of order {}", contents, order);
+        log.debug("Calculating price for {} of order {}", contents, order);
         Map<String, Integer> contentSkuQtyMap = new HashMap<>();
-        List<String> skuIds = contents.stream().map(PlatformOrderContent::getSkuId).collect(toList());
         String logisticChannelId = logisticChannelMap.values().stream().filter(logisticChannel -> logisticChannel.getInternalName().equals(order.getInvoiceLogisticChannelName())).findFirst().get().getId();
-        List<LogisticInsurance> orderSkuInsurance = logisticInsuranceService.getInsuranceFeesBySkuIds(skuIds, logisticChannelId);
-        Map<String, List<LogisticInsurance>> orderSkuInsuranceMap = orderSkuInsurance.stream().collect(groupingBy(LogisticInsurance::getSkuId));
         BigDecimal orderInsuranceFees = BigDecimal.ZERO;
         for (PlatformOrderContent content : contents) {
             String skuId = content.getSkuId();
@@ -1165,7 +1110,7 @@ public class ShippingInvoiceFactory {
                 contentSkuQtyMap.put(skuId, content.getQuantity());
             }
             // calculate insurance fees
-            LogisticInsurance contentSkuInsurance = orderSkuInsuranceMap.get(content.getSkuId()).stream().filter(logisticInsurance -> logisticInsurance.getLogisticChannelId().equals(logisticChannelId)).findFirst().orElse(null);
+            LogisticInsurance contentSkuInsurance = fees.insurance(logisticChannelId, skuId);
             if (contentSkuInsurance != null) {
                 BigDecimal contentInsuranceFee = contentSkuInsurance.getPrice().multiply(BigDecimal.valueOf(content.getQuantity()));
                 orderInsuranceFees = orderInsuranceFees.add(contentInsuranceFee);
@@ -1176,7 +1121,7 @@ public class ShippingInvoiceFactory {
         // calculate weight of an order
         Response<BigDecimal, List<String>> contentWeightResult = platformOrderContentService.calculateWeight(
                 contentSkuQtyMap,
-                skuRealWeights
+                fees.weights
         );
         if(!contentWeightResult.getError().isEmpty()) {
             List<String> skuErpCodes = resolveSkuErpCodes(contentWeightResult.getError());
@@ -1211,7 +1156,7 @@ public class ShippingInvoiceFactory {
         BigDecimal pickingFeePerItem = price.getPickingFeePerItem();
         BigDecimal clientVatPercentage = client.getVatPercentage();
         Map<PlatformOrderContent, BigDecimal> contentDeclaredValueMap = new HashMap<>();
-        BigDecimal totalDeclaredValue = calculateTotalDeclaredValue(contents, contentDeclaredValueMap, latestDeclaredValues);
+        BigDecimal totalDeclaredValue = calculateTotalDeclaredValue(contents, contentDeclaredValueMap, fees.declared);
         BigDecimal totalVAT = BigDecimal.ZERO;
         boolean vatApplicable = clientVatPercentage.compareTo(BigDecimal.ZERO) > 0
                 && EU_COUNTRY_LIST.contains(order.getCountry())
@@ -1278,9 +1223,9 @@ public class ShippingInvoiceFactory {
         // above it
         BigDecimal remainingShippingFee = totalShippingFee;
         for (PlatformOrderContent content : contents) {
-            remainingShippingFee = calculateAndUpdateContentFees(skuRealWeights, skuServiceFees, order, contentWeight,
+            remainingShippingFee = calculateAndUpdateContentFees(fees.weights, fees.serviceFees, order, contentWeight,
                     totalShippingFee, clientVatPercentage, contentDeclaredValueMap, totalDeclaredValue, totalVAT,
-                    vatApplicable, pickingFeePerItem, content, remainingShippingFee,  null);
+                    vatApplicable, pickingFeePerItem, content, remainingShippingFee, fees.insurance(logisticChannelId, content.getSkuId()));
         }
         response.setData(virtualBalance);
         return response;
@@ -1330,20 +1275,15 @@ public class ShippingInvoiceFactory {
 
     private BigDecimal calculateTotalDeclaredValue(List<PlatformOrderContent> contents,
                                                    Map<PlatformOrderContent, BigDecimal> contentDeclaredValueMap,
-                                                   List<SkuDeclaredValue> latestDeclaredValues) {
+                                                   Map<String, BigDecimal> latestDeclaredValues) {
         BigDecimal totalDeclaredValue = BigDecimal.ZERO;
         for (PlatformOrderContent content : contents) {
             String skuId = content.getSkuId();
-            Optional<SkuDeclaredValue> declaredValueForSKU = latestDeclaredValues.stream()
-                    .filter(sdv -> sdv.getSkuId().equals(skuId)).findFirst();
-            BigDecimal contentDeclaredValue;
-            try {
-                contentDeclaredValue = declaredValueForSKU.get().getDeclaredValue()
-                        .multiply(BigDecimal.valueOf(content.getQuantity()));
-            }
-            catch(Exception e) {
+            BigDecimal declared = latestDeclaredValues.get(skuId);
+            if (declared == null) {
                 throw new RuntimeException("No declared value for SKU ID : " + skuId);
             }
+            BigDecimal contentDeclaredValue = declared.multiply(BigDecimal.valueOf(content.getQuantity()));
             contentDeclaredValueMap.put(content, contentDeclaredValue);
             totalDeclaredValue = totalDeclaredValue.add(contentDeclaredValue);
         }
@@ -1493,12 +1433,6 @@ public class ShippingInvoiceFactory {
         Map<String, Client> clientMap = clients.stream().collect(toMap(Client::getId, Function.identity()));
 
         List<Country> countryList = countryService.findAll();
-        List<SkuDeclaredValue> latestDeclaredValues = skuDeclaredValueService.getLatestDeclaredValues();
-
-        Map<String, BigDecimal> skuRealWeights = new HashMap<>();
-        Map<String, BigDecimal> skuServiceFees = new HashMap<>();
-        skuDataPreparation(skuRealWeights, skuServiceFees);
-
         Map<Client, List<Shop>> clientToShopsMap = shops.stream().collect(
                 groupingBy(shop -> clientMap.get(shop.getOwnerId()))
         );
@@ -1509,6 +1443,7 @@ public class ShippingInvoiceFactory {
         Map<String, LogisticChannel> logisticChannelMap = logisticChannelMapper.getAll().stream()
                 .collect(toMap(LogisticChannel::getId, Function.identity()));
         Map<LogisticChannel, List<LogisticChannelPrice>> channelPriceMap = getChannelPriceMap(logisticChannelMap, flattenedOrdersMap, true);
+        ShippingFeeDataLoader.Data fees = feeDataLoader.load(flattenedOrdersMap, logisticChannelMap, false);
 
         int totalShops = clientToShopsMap.values().stream().mapToInt(List::size).sum();
         int currentIndex = 0;
@@ -1528,8 +1463,8 @@ public class ShippingInvoiceFactory {
                         .collect(toList()));
                 try {
                     List<ExtraFeeResult> extraFees = extraFeeService.findNotInvoicedByShops(Collections.singletonList(shop.getId()));
-                    Map<String, List<String>> orderIdErrorMap = calculateFees(null, logisticChannelMap, orders, channelPriceMap, countryList, skuRealWeights, skuServiceFees,
-                            latestDeclaredValues, client, shopServiceFeeMap,shopPackageMatFeeMap, null, distinctHsCodeNbInOrders);
+                    Map<String, List<String>> orderIdErrorMap = calculateFees(null, logisticChannelMap, orders, channelPriceMap, countryList, fees,
+                            client, shopServiceFeeMap,shopPackageMatFeeMap, null, distinctHsCodeNbInOrders);
                     if(!orderIdErrorMap.isEmpty()) {
                         Map.Entry<String, List<String>> errorEntry = orderIdErrorMap.entrySet().iterator().next();
                         throw new UserException(errorEntry.getValue().toString());
@@ -1561,36 +1496,33 @@ public class ShippingInvoiceFactory {
     }
 
     public List<ShippingFeesEstimation> getEstimations(String clientId, List<String> orderIds, List<String> errorMessages) {
-        List<ShippingFeesEstimation> estimations = new ArrayList<>();
+        Map<String, List<String>> errors = new LinkedHashMap<>();
+        Map<String, ShippingFeesEstimation> results = getEstimationsByShop(clientId, orderIds, errors);
+        errors.values().forEach(errorMessages::addAll);
+        return new ArrayList<>(results.values());
+    }
+
+    public Map<String, ShippingFeesEstimation> getEstimationsByShop(String clientId, List<String> orderIds,
+                                                                    Map<String, List<String>> errors) {
+        Map<String, ShippingFeesEstimation> estimations = new LinkedHashMap<>();
+        if (orderIds == null || orderIds.isEmpty()) return estimations;
         Map<PlatformOrder, List<PlatformOrderContent>> ordersMap = platformOrderService.fetchOrderData(orderIds);
         if(ordersMap.isEmpty()) {
             return estimations;
         }
         Set<PlatformOrder> orderSet = ordersMap.keySet();
-        Map<String, PlatformOrder> orderMap = orderSet.stream().collect(toMap(PlatformOrder::getId, Function.identity()));
-        Map<String, String> orderMapByShopId = orderSet.stream().collect(toMap(PlatformOrder::getId, PlatformOrder::getShopId));
-        List<PlatformOrderContent> orderContents = ordersMap.values().stream().flatMap(Collection::stream).collect(toList());
-        Map<String, Map<PlatformOrder, List<PlatformOrderContent>>> uninvoicedOrdersByShopId = orderContents.stream()
-                .collect(
-                        groupingBy(
-                                platformOrderContent -> orderMapByShopId.get(platformOrderContent.getPlatformOrderId()),
-                                groupingBy(platformOrderContent -> orderMap.get(platformOrderContent.getPlatformOrderId()))
-                        )
-                );
-        Collection<String> shopIds = orderMapByShopId.values();
+        Map<String, Map<PlatformOrder, List<PlatformOrderContent>>> uninvoicedOrdersByShopId = new HashMap<>();
+        ordersMap.forEach((order, rows) -> uninvoicedOrdersByShopId
+                .computeIfAbsent(order.getShopId(), id -> new HashMap<>()).put(order, rows));
+        Set<String> shopIds = uninvoicedOrdersByShopId.keySet();
         Client client = clientService.buildInvoiceClient(clientId, null);
         List<Shop> shops = shopMapper.selectBatchIds(shopIds);
 
         List<Country> countryList = countryService.findAll();
-        List<SkuDeclaredValue> latestDeclaredValues = skuDeclaredValueService.getLatestDeclaredValues();
-
-        Map<String, BigDecimal> skuRealWeights = new HashMap<>();
-        Map<String, BigDecimal> skuServiceFees = new HashMap<>();
-        skuDataPreparation(skuRealWeights, skuServiceFees);
-
         Map<String, LogisticChannel> logisticChannelMap = logisticChannelMapper.getAll().stream()
                 .collect(toMap(LogisticChannel::getId, Function.identity()));
         Map<LogisticChannel, List<LogisticChannelPrice>> channelPriceMap = getChannelPriceMap(logisticChannelMap, ordersMap, true);
+        ShippingFeeDataLoader.Data fees = feeDataLoader.load(ordersMap, logisticChannelMap, false);
         Map<String, Integer> distinctHsCodeNbByPlatformOrderId = platformOrderContentService.getDistinctHsCodeNbInOrders(
                 orderSet.stream().map(PlatformOrder::getPlatformOrderId).collect(toList())
         );
@@ -1609,10 +1541,11 @@ public class ShippingInvoiceFactory {
                             PlatformOrder::getPlatformOrderId,
                             order -> distinctHsCodeNbByPlatformOrderId.getOrDefault(order.getPlatformOrderId(), 0)
                     ));
+            List<String> errorMessages = errors.computeIfAbsent(shop.getId(), id -> new ArrayList<>());
             try {
                 List<ExtraFeeResult> extraFees = extraFeeService.findNotInvoicedByShops(Collections.singletonList(shop.getId()));
-                Map<String, List<String>> platformOrderIdErrorMap = calculateFees(null, logisticChannelMap, orders, channelPriceMap, countryList, skuRealWeights, skuServiceFees,
-                        latestDeclaredValues, client, shopServiceFeeMap, shopPackageMatFeeMap, null, distinctHsCodeNbInOrders);
+                Map<String, List<String>> platformOrderIdErrorMap = calculateFees(null, logisticChannelMap, orders, channelPriceMap, countryList, fees,
+                        client, shopServiceFeeMap, shopPackageMatFeeMap, null, distinctHsCodeNbInOrders);
                 platformOrderIdErrorMap.forEach((key, value) -> errorMessages.addAll(value));
                 orders.entrySet().removeIf(entries -> platformOrderIdErrorMap.containsKey(entries.getKey().getId()));
                 List<String> estimationsOrderIds = orders.keySet().stream().map(PlatformOrder::getId).collect(Collectors.toList());
@@ -1620,7 +1553,7 @@ public class ShippingInvoiceFactory {
                 ShippingInvoice invoice = new ShippingInvoice(client, "", "", orders, null, extraFees, exchangeRate);
                 // Calculate total amounts
                 invoice.tableData();
-                estimations.add(new ShippingFeesEstimation(
+                estimations.put(shop.getId(), new ShippingFeesEstimation(
                         client.getInternalCode(), shop.getErpCode(), 0, orders.entrySet().size(), invoice.getTotalAmount(), client.getIsCompleteInvoice(), "", estimationsOrderIds));
             } catch (UserException e) {
                 log.error("Couldn't calculate all fees for shop {} for following reason {}", shop.getErpCode(), e.getMessage());
@@ -1646,7 +1579,9 @@ public class ShippingInvoiceFactory {
                 .collect(toMap(SkuOrderPage::getId, SkuOrderPage::getServiceFee));
         List<Country> countryList = countryService.findAll();
         Map<String, String> logisticChannelNameToId = logisticChannels.stream().collect(toMap(LogisticChannel::getInternalName, LogisticChannel::getId));
-
+        ShippingFeeDataLoader.Data fees = new ShippingFeeDataLoader.Data();
+        feeDataLoader.loadInsurance(fees, ordersMap, order -> logisticChannelNameToId.get(order.getLogisticChannelName()));
+        orderSkus.forEach(sku -> fees.declared.putIfAbsent(sku.getId(), sku.getDeclaredValue()));
         Map<String, Integer> distinctHsCodeCounts = ordersMap.isEmpty() ? Collections.emptyMap()
                 : platformOrderContentService.getDistinctHsCodeNbInOrders(ordersMap.keySet().stream()
                 .map(PlatformOrder::getPlatformOrderId).collect(toList()));
@@ -1660,7 +1595,6 @@ public class ShippingInvoiceFactory {
             if (contents.isEmpty()) {
                 throw new UserException("Order: {} doesn't have content", order.getId());
             }
-            List<String> skuIds = contents.stream().map(PlatformOrderContent::getSkuId).distinct().collect(toList());
             Map<String, Integer> contentSkuQtyMap = new HashMap<>();
             for (PlatformOrderContent content : contents) {
                 if(content.getErpStatus().equals(OrderStatus.Obsolete.getCode()))
@@ -1694,8 +1628,6 @@ public class ShippingInvoiceFactory {
             logisticChannelPair = logisticChannelPriceResponse.getData();
             LogisticChannelPrice channelPrice = logisticChannelPair.getRight();
 
-            Map<String, List<LogisticInsurance>> orderSkuInsuranceFees = logisticInsuranceService.getInsuranceFeesBySkuIds(skuIds, logisticChannelId)
-                    .stream().collect(groupingBy(LogisticInsurance::getSkuId));
 
             BigDecimal skuInsuranceTotal = BigDecimal.ZERO;
             BigDecimal packageMatFee = order.getPackagingMaterialFee();
@@ -1706,15 +1638,7 @@ public class ShippingInvoiceFactory {
             BigDecimal pickingFeePerItem = channelPrice.getPickingFeePerItem();
             BigDecimal clientVatPercentage = client.getVatPercentage();
             Map<PlatformOrderContent, BigDecimal> contentDeclaredValueMap = new HashMap<>();
-            List<SkuDeclaredValue> orderDeclaredValues = orderSkus.stream()
-                    .filter(sku -> skuIds.contains(sku.getId()))
-                    .map(sku -> {
-                        SkuDeclaredValue sdv = new SkuDeclaredValue();
-                        sdv.setSkuId(sku.getId());
-                        sdv.setDeclaredValue(sku.getDeclaredValue());
-                        return sdv;
-                    }).collect(toList());
-            BigDecimal totalDeclaredValue = calculateTotalDeclaredValue(contents, contentDeclaredValueMap, orderDeclaredValues);
+            BigDecimal totalDeclaredValue = calculateTotalDeclaredValue(contents, contentDeclaredValueMap, fees.declared);
             BigDecimal totalVAT = BigDecimal.ZERO;
             boolean vatApplicable = clientVatPercentage.compareTo(BigDecimal.ZERO) > 0
                     && EU_COUNTRY_LIST.contains(order.getCountry())
@@ -1728,10 +1652,8 @@ public class ShippingInvoiceFactory {
             for(Map.Entry<String, Integer> entry: contentSkuQtyMap.entrySet()) {
                 String skuId = entry.getKey();
                 Integer qty = entry.getValue();
-                List<LogisticInsurance> insurances = orderSkuInsuranceFees.get(skuId);
-                if (insurances == null || insurances.isEmpty())
-                    continue;
-                for(LogisticInsurance insurance: insurances) {
+                LogisticInsurance insurance = fees.insurance(logisticChannelId, skuId);
+                if (insurance != null) {
                     skuInsuranceTotal = skuInsuranceTotal.add(insurance.getPrice().multiply(BigDecimal.valueOf(qty)));
                 }
             }
@@ -1749,10 +1671,7 @@ public class ShippingInvoiceFactory {
 
             BigDecimal remainingShippingFee = totalShippingFee;
             for (PlatformOrderContent content : contents) {
-                List<LogisticInsurance> skuInsuranceList = orderSkuInsuranceFees.get(content.getSkuId());
-
-                LogisticInsurance contentSkuInsurance = skuInsuranceList == null ? null :
-                        skuInsuranceList.stream().filter(insuranceFee -> insuranceFee.getLogisticChannelId().equals(logisticChannelId)).findFirst().orElse(null);
+                LogisticInsurance contentSkuInsurance = fees.insurance(logisticChannelId, content.getSkuId());
                 remainingShippingFee = calculateAndUpdateContentFees(orderSkusWeights, skuServiceFees, order, contentWeight,
                         totalShippingFee, clientVatPercentage, contentDeclaredValueMap, totalDeclaredValue, totalVAT,
                         vatApplicable, pickingFeePerItem, content, remainingShippingFee, contentSkuInsurance);

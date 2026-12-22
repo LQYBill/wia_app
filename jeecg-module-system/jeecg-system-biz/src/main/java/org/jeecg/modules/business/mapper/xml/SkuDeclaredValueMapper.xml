@@ -2,6 +2,17 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.jeecg.modules.business.mapper.SkuDeclaredValueMapper">
 
+    <select id="getLatestForSkus" resultType="org.jeecg.modules.business.entity.SkuDeclaredValue">
+        SELECT d.sku_id, d.declared_value
+        FROM sku_declared_value d
+        JOIN (SELECT sku_id, MAX(effective_date) AS latest
+              FROM sku_declared_value
+              WHERE sku_id IN
+              <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+              GROUP BY sku_id) v ON v.sku_id = d.sku_id AND v.latest = d.effective_date
+        JOIN sku s ON s.id = d.sku_id
+    </select>
+
     <delete id="deleteByMainId" parameterType="java.lang.String">
         DELETE
         FROM sku_declared_value
