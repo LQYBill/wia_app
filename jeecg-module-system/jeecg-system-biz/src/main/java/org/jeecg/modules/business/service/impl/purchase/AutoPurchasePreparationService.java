@@ -1,6 +1,5 @@
 package org.jeecg.modules.business.service.impl.purchase;
 
-import org.jeecg.modules.business.domain.api.mabang.stockGetStockQuantity.*;
 import org.jeecg.modules.business.entity.*;
 import org.jeecg.modules.business.mapper.AutoPurchaseMapper;
 import org.jeecg.modules.business.service.*;
@@ -31,11 +30,7 @@ public class AutoPurchasePreparationService {
         if (eligible.isEmpty()) return null;
         Map<String, Integer> demand = skus.getInventoryByClientCode(client.getInternalCode()).stream()
                 .collect(Collectors.toMap(SkuOrderPage::getId, row -> row.getQtyInOrdersNotShipped() == null ? 0 : row.getQtyInOrdersNotShipped()));
-        List<Sku> required = eligible.stream()
-                .filter(sku -> demand.getOrDefault(sku.getId(), 0) > 0)
-                .collect(Collectors.toList());
-        if (required.isEmpty()) return null;
-        List<SkuQuantity> items = shortages(required, demand, loadStock(required));
+        List<SkuQuantity> items = shortages(eligible, demand);
         if (items.isEmpty()) return null;
         AutoPurchaseRun run = new AutoPurchaseRun();
         run.setId(UUID.randomUUID().toString());
@@ -51,36 +46,24 @@ public class AutoPurchasePreparationService {
         return run;
     }
 
-    /** Read live stock: a stale local snapshot must not cause another day's duplicate purchase. */
-    protected Map<String, SkuStockData> loadStock(List<Sku> eligible) {
-        Map<String, SkuStockData> result = new HashMap<>();
-        List<String> codes = eligible.stream().map(Sku::getErpCode).collect(Collectors.toList());
-        if (codes.stream().anyMatch(c -> c == null || c.trim().isEmpty()) || new HashSet<>(codes).size() != codes.size()) {
-            throw new IllegalArgumentException("Missing or duplicate ERP codes in automatic purchase SKUs");
-        }
-        for (int offset = 0; offset < codes.size(); offset += 100) {
-            List<String> batch = codes.subList(offset, Math.min(offset + 100, codes.size()));
-            SkuStockRequestBody body = new SkuStockRequestBody().setStockSkus(batch).setTotal(batch.size());
-            for (SkuStockData stock : new SkuStockStream(new SkuStockRawStream(body)).all()) {
-                result.put(stock.getStockSku(), stock);
-            }
-        }
-        return result;
-    }
-
-    static List<SkuQuantity> shortages(List<Sku> eligible, Map<String, Integer> demand, Map<String, SkuStockData> live) {
+    static List<SkuQuantity> shortages(List<Sku> eligible, Map<String, Integer> demand) {
         List<SkuQuantity> items = new ArrayList<>();
+        Set<String> seenCodes = new HashSet<>();
         for (Sku sku : eligible) {
-            SkuStockData stock = live.get(sku.getErpCode());
-            if (stock == null || stock.getWarehouse() == null || stock.getWarehouseStock("SZBA宝安仓") == null
-                    || stock.getWarehouseStock("SZBA宝安仓").getStockQuantity() == null
-                    || stock.getWarehouseStock("SZBA宝安仓").getShippingQuantity() == null) {
-                throw new IllegalStateException("Incomplete live stock for " + sku.getErpCode());
+            int required = demand.getOrDefault(sku.getId(), 0);
+            if (required <= 0) continue;
+
+            String code = sku.getErpCode();
+            if (code == null || code.isBlank() || !seenCodes.add(code)) {
+                throw new IllegalArgumentException("Missing or duplicate ERP codes in automatic purchase SKUs");
             }
-            long missing = (long) demand.getOrDefault(sku.getId(), 0)
-                    - stock.getWarehouseStock("SZBA宝安仓").getStockQuantity()
-                    - stock.getWarehouseStock("SZBA宝安仓").getShippingQuantity();
-            if (missing > 0) items.add(new SkuQuantity(sku.getId(), sku.getErpCode(), Math.toIntExact(missing)));
+            Integer available = sku.getAvailableAmount();
+            Integer inbound = sku.getPurchasingAmount();
+            if (available == null || inbound == null) {
+                throw new IllegalStateException("Incomplete database stock for " + code);
+            }
+            long missing = (long) required - available - inbound;
+            if (missing > 0) items.add(new SkuQuantity(sku.getId(), code, Math.toIntExact(missing)));
         }
         return items;
     }
