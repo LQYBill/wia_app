@@ -24,15 +24,15 @@ public class DisabledShopSyncService {
         if (disabledNames.isEmpty()) return java.util.Collections.emptyList();
         // Mabang shop name maps to local erp_code, not the local primary key.
         List<Shop> shops = shopService.lambdaQuery()
-                .eq(Shop::getActive, "1")
                 .in(Shop::getErpCode, disabledNames).list();
         Set<String> owners = new LinkedHashSet<>();
         for (Shop shop : shops) {
-            shopService.lambdaUpdate()
+            if (!"1".equals(shop.getActive())) continue;
+            boolean changed = shopService.lambdaUpdate()
                     .eq(Shop::getId, shop.getId())
                     .eq(Shop::getActive, "1").set(Shop::getActive, "0")
                     .set(Shop::getUpdateTime, new Date()).update();
-            if (StringUtils.isNotBlank(shop.getOwnerId())) owners.add(shop.getOwnerId());
+            if (changed && StringUtils.isNotBlank(shop.getOwnerId())) owners.add(shop.getOwnerId());
         }
         for (String owner : owners) {
             clientMapper.deactivateClientWithoutActiveShops(owner);
