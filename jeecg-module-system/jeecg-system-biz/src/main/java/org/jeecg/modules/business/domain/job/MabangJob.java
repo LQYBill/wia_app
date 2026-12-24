@@ -16,6 +16,7 @@ import org.jeecg.modules.business.service.IPlatformOrderService;
 import org.jeecg.modules.business.service.IShopService;
 import org.jeecg.modules.business.vo.Responses;
 import org.quartz.DisallowConcurrentExecution;
+import org.quartz.CronTrigger;
 import org.quartz.Job;
 import org.quartz.JobDataMap;
 import org.quartz.JobExecutionContext;
@@ -25,7 +26,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -57,29 +57,47 @@ public class MabangJob implements Job {
 
     private static final Integer DEFAULT_NUMBER_OF_DAYS = 5;
     private static final Integer SKIP_RECENT_MINUTES = 5;
-    private static final DateType DEFAULT_DATE_TYPE = DateType.EXPRESS;
     private static final String ABNORMAL_TYPE_LABEL = "订单在平台已发货";
-    private static final List<OrderStatus> DEFAULT_STATUSES = Arrays.asList(AllUnshipped, Shipped, Completed);
+    private static final List<OrderStatus> DEFAULT_STATUSES = Arrays.asList(AllUnshipped, Shipped, Completed, Obsolete);
     private static final Integer DEFAULT_NUMBER_OF_THREADS = 2;
     private static final Integer MABANG_API_RATE_LIMIT_PER_MINUTE = 10;
+
+    private static DateType defaultDateType(OrderStatus status) {
+        switch (status) {
+            case Pending:
+            case Preparing:
+            case AllUnshipped:
+                return DateType.CREATE;
+            case Obsolete:
+                return DateType.UPDATE;
+            default:
+                return DateType.EXPRESS;
+        }
+    }
+
+    List<Order> fetchOrders(OrderListRequestBody body) {
+        return new OrderListStream(new OrderListRawStream(body)).all();
+    }
 
     @Override
     public void execute(JobExecutionContext context) throws JobExecutionException {
         LocalDateTime endDateTime = LocalDateTime.now(ZoneId.of(ZoneId.SHORT_IDS.get("CTT"))).minusMinutes(SKIP_RECENT_MINUTES);
         LocalDateTime startDateTime = endDateTime.minusDays(DEFAULT_NUMBER_OF_DAYS);
-        DateType dateType = DEFAULT_DATE_TYPE;
+        DateType dateTypeOverride = null;
         boolean overrideRestriction = false;
         List<OrderStatus> statuses = DEFAULT_STATUSES;
         JobDataMap jobDataMap = context.getMergedJobDataMap();
         String parameter = ((String) jobDataMap.get("parameter"));
-        if (parameter != null) {
+        if (parameter != null && !parameter.trim().isEmpty()) {
             try {
                 JSONObject jsonObject = new JSONObject(parameter);
-                JSONArray statusCodes = jsonObject.getJSONArray("status");
+                JSONArray statusCodes = jsonObject.isNull("status") ? null : jsonObject.getJSONArray("status");
                 if (null != statusCodes) {
                     statuses = new ArrayList<>();
                     for (int i = 0; i < statusCodes.length(); i++) {
-                        statuses.add(OrderStatus.fromCode(statusCodes.getInt(i)));
+                        OrderStatus status = OrderStatus.fromCode(statusCodes.getInt(i));
+                        if (status == null) throw new JobExecutionException("Unknown Mabang order status");
+                        statuses.add(status);
                     }
                 }
                 if (!jsonObject.isNull("startDateTime")) {
@@ -90,14 +108,16 @@ public class MabangJob implements Job {
                     String endDateStr = jsonObject.getString("endDateTime");
                     endDateTime = LocalDateTime.parse(endDateStr);
                 }
-                if (!jsonObject.isNull("dateType")) {
-                    dateType = DateType.fromCode(jsonObject.getInt("dateType"));
+                // Scheduled runs must not inherit the legacy paid-time filter for resends.
+                if (!(context.getTrigger() instanceof CronTrigger) && !jsonObject.isNull("dateType")) {
+                    dateTypeOverride = DateType.fromCode(jsonObject.getInt("dateType"));
+                    if (dateTypeOverride == null) throw new JobExecutionException("Unknown Mabang dateType");
                 }
                 if (!jsonObject.isNull("override")) {
                     overrideRestriction = jsonObject.getBoolean("override");
                 }
             } catch (JSONException e) {
-                log.error("Error while parsing parameter as JSON, falling back to default parameters.");
+                throw new JobExecutionException("Invalid Mabang order sync parameters", e);
             }
         }
 
@@ -109,19 +129,19 @@ public class MabangJob implements Job {
 
         List<String> fulfilledOrderIds = new ArrayList<>();
         try {
-            while (startDateTime.until(endDateTime, ChronoUnit.HOURS) > 0) {
+            while (startDateTime.isBefore(endDateTime)) {
                 LocalDateTime dayBeforeEndDateTime = endDateTime.minusDays(1);
+                if (dayBeforeEndDateTime.isBefore(startDateTime)) dayBeforeEndDateTime = startDateTime;
                 for (OrderStatus status : statuses) {
+                    DateType dateType = dateTypeOverride == null ? defaultDateType(status) : dateTypeOverride;
                     OrderListRequestBody body = OrderListRequestBodys
                             .allOrderOfDateTypeOfStatus(dayBeforeEndDateTime, endDateTime, dateType, status);
-                    OrderListRawStream rawStream = new OrderListRawStream(body);
-                    OrderListStream stream = new OrderListStream(rawStream);
-                    List<Order> unshipped = stream.all();
-                    log.info("{} {} orders from {} to {} ({})to be inserted/updated.", unshipped.size(), status,
+                    List<Order> orders = fetchOrders(body);
+                    log.info("{} {} orders from {} to {} ({}) to be inserted/updated.", orders.size(), status,
                             dayBeforeEndDateTime, endDateTime, dateType);
-                    platformOrderMabangService.saveOrderFromMabang(unshipped);
+                    platformOrderMabangService.saveOrderFromMabang(orders);
                     fulfilledOrderIds.addAll(
-                            unshipped.stream()
+                            orders.stream()
                                     .filter(order -> !order.isResend() && (order.isPending() || order.isPreparing()))
                                     .filter(Order::isFulfilled)
                                     .map(Order::getPlatformOrderId)
